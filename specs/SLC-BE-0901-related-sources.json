@@ -1,0 +1,128 @@
+{
+  "agent_mode": "plan",
+  "meta": {
+    "id": "SLC-BE-0901-related-sources",
+    "version": "1.0.0",
+    "name": "Related sources endpoints"
+  },
+  "sequence": 901,
+  "single_responsibility": "Expose backend endpoints to fetch related highlights and related excerpts, including external arxiv sources, so the UI can render the Figma-inspired sections in sequence.",
+  "refs": {
+    "ui": "SLC-UI-0901-related-sources"
+  },
+  "implementation_breakdown": {
+    "strategy": "Extend existing highlights retrieval with a related query path and add a dedicated related excerpt endpoint that aggregates internal and arxiv results, matching the Figma layout sequence (highlights first, excerpts second, external sources third).",
+    "atomic_tasks": [
+      {
+        "sequence": 1,
+        "id": "IMP-BE-0901-01",
+        "task": "Extend GET /api/highlights to support related queries using BGE similarity scoring",
+        "files": [
+          "app.py",
+          "services/highlight_service.py"
+        ],
+        "why_atomic": "Single endpoint behavior extension scoped to related queries and similarity ranking",
+        "details": {
+          "query_params": [
+            "related_to_id (string, required for related mode)",
+            "limit (integer, optional, default 3)",
+            "include_source (boolean, optional)"
+          ],
+          "response_shape": "Array of RelatedHighlight items ordered by similarity"
+        }
+      },
+      {
+        "sequence": 2,
+        "id": "IMP-BE-0901-02",
+        "task": "Add GET /api/related-excerpt endpoint aggregating internal and arxiv excerpts",
+        "files": [
+          "app.py",
+          "services/related_excerpt_service.py",
+          "services/arxiv_client.py"
+        ],
+        "why_atomic": "Single endpoint addition with its supporting service implementation",
+        "depends_on": [
+          "IMP-BE-0901-01"
+        ],
+        "details": {
+          "query_params": [
+            "highlight_id (string, required)",
+            "source_type (string, optional: internal|external|all)",
+            "limit (integer, optional, default 3)"
+          ],
+          "response_shape": "Array of RelatedExcerpt items including source_type and optional source_url",
+          "notes": "External results come from arxiv.org API. Use the highlight text to build a search_query prefixed with 'all:' and call the arXiv query endpoint with start=0, max_results=limit and sortBy=relevance. Respect a 3\u2011second delay between consecutive API calls and cache the results per highlight for at least 24 hours to honour arXiv’s daily update cycle. Parse the returned Atom entries to extract article id, title and summary; map each entry to a RelatedExcerpt with page=1, line=1, excerpt_text derived from the summary, source set to 'arxiv:<id>', source_type='external' and source_url equal to the entry’s id. If the highlight already references an arXiv id, use the id_list parameter instead of search_query.",
+          "arxiv_plan": {
+            "base_url": "http://export.arxiv.org/api/query",
+            "query_construction": "Build search_query from the highlight text using the 'all:' prefix; encode spaces as '+' and escape special characters; set max_results equal to the requested limit; optionally include sortBy=relevance and sortOrder=descending.",
+            "rate_limit": "Insert a delay of at least 3 seconds between successive requests to comply with arXiv guidelines.",
+            "caching": "Cache external results by highlight_id for at least 24 hours because search results change only once per day.",
+            "parsing": "Use a lightweight XML parser (e.g., xml.etree.ElementTree) to parse the Atom feed; for each entry, derive RelatedExcerpt fields: id from the arXiv identifier, page=1, line=1, excerpt_text from the <summary> (trimmed to a reasonable length), source='arxiv:<id>', source_type='external', and source_url from the entry's <id>.",
+            "id_handling": "When the highlight’s source points to an arXiv article, bypass search_query and call the API with id_list to retrieve specific versions."
+          }
+        }
+      }
+    ]
+  },
+  "touchpoints": {
+    "screens": [
+      "Related panel (highlight detail)"
+    ],
+    "components": [
+      "RelatedPanel"
+    ],
+    "routes": [
+      "/api/highlights",
+      "/api/related-excerpt"
+    ]
+  },
+  "data_changes": {
+    "entities_touched": [
+      "Highlight",
+      "RelatedExcerpt",
+      "ExternalSource"
+    ],
+    "migrations_needed": false
+  },
+  "dependencies_impact": {
+    "new_libraries": [
+      "httpx"
+    ],
+    "library_rationale": "Use a lightweight HTTP client to fetch arxiv.org excerpts with timeouts and retries."
+  },
+  "files_impact": {
+    "files_to_modify": [
+      "app.py",
+      "services/highlight_service.py"
+    ],
+    "files_to_create": [
+      "services/related_excerpt_service.py",
+      "services/arxiv_client.py"
+    ]
+  },
+  "execution_constraints": {
+    "no_code_changes": true
+  },
+  "open_questions": [],
+  "risks": [
+    "Arxiv API rate limits can reduce external results availability",
+    "Similarity ranking may require tuning for noisy highlights"
+    ,
+    "Caching and delay: Failure to implement a 3\u2011second delay and daily caching may lead to API throttling or stale results",
+    "Parsing Atom feed: The XML response may contain unexpected structures; page and line numbers are not available and default values must be used"
+  ],
+  "five_minute_test": {
+    "setup": [
+      "Have sample highlights in generated/highlights.json"
+    ],
+    "steps": [
+      "Call GET /api/highlights?related_to_id=<id>&limit=3",
+      "Call GET /api/related-excerpt?highlight_id=<id>&source_type=external"
+    ],
+    "expected": [
+      "Related highlights response is sorted by similarity",
+      "Related excerpts response includes source_type and optional source_url"
+    ]
+  },
+  "final_agent_statement": "Todo claro. Validado para implementar"
+}

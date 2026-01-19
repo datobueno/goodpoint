@@ -1,0 +1,136 @@
+/**
+ * API Client - Centralized API calls
+ */
+
+const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
+
+// ========== Error Handling ==========
+
+export const parseApiError = (data: any, fallback: string) => {
+  const messageCandidate =
+    data?.error?.message ??
+    data?.detail?.error?.message ??
+    data?.detail?.message ??
+    data?.detail;
+  const message = typeof messageCandidate === "string" ? messageCandidate : fallback;
+  const code = data?.error?.code ?? data?.detail?.error?.code ?? data?.detail?.code ?? null;
+  return { message, code };
+};
+
+// ========== Highlights API ==========
+
+export const fetchHighlights = async (pdfHash?: string) => {
+  const url = pdfHash
+    ? `${API_BASE}/api/highlights?pdf_hash=${encodeURIComponent(pdfHash)}`
+    : `${API_BASE}/api/highlights?allow_cached=true`;
+  
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+};
+
+export const searchHighlights = async (params: {
+  query?: string;
+  sources?: string;
+  colors?: string;
+  pages?: string;
+  fuzzyThreshold?: number;
+}) => {
+  const searchParams = new URLSearchParams();
+  if (params.query) searchParams.set("q", params.query);
+  if (params.sources) searchParams.set("sources", params.sources);
+  if (params.colors) searchParams.set("colors", params.colors);
+  if (params.pages) searchParams.set("pages", params.pages);
+  if (params.fuzzyThreshold) searchParams.set("fuzzy_threshold", params.fuzzyThreshold.toString());
+
+  const response = await fetch(`${API_BASE}/api/search-highlights?${searchParams}`);
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+};
+
+// ========== PDF Processing API ==========
+
+export const uploadPdfs = async (files: File[], onProgress?: (loaded: number, total: number) => void) => {
+  const formData = new FormData();
+  files.forEach((file) => formData.append("files", file));
+
+  return new Promise<any>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    
+    if (onProgress) {
+      xhr.upload.addEventListener("progress", (e) => {
+        if (e.lengthComputable) {
+          onProgress(e.loaded, e.total);
+        }
+      });
+    }
+
+    xhr.addEventListener("load", () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          resolve(xhr.responseText);
+        }
+      } else {
+        reject(new Error(`HTTP ${xhr.status}`));
+      }
+    });
+
+    xhr.addEventListener("error", () => reject(new Error("Network error")));
+    xhr.addEventListener("abort", () => reject(new Error("Upload aborted")));
+
+    xhr.open("POST", `${API_BASE}/api/process-pdfs`);
+    xhr.send(formData);
+  });
+};
+
+// ========== Clusters API ==========
+
+export const fetchClusters = async () => {
+  const response = await fetch(`${API_BASE}/api/clusters`);
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+};
+
+export const createCluster = async (name?: string) => {
+  const response = await fetch(`${API_BASE}/api/create-cluster`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name })
+  });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+};
+
+export const updateCluster = async (clusterId: string, data: { name?: string; color?: string; description?: string }) => {
+  const response = await fetch(`${API_BASE}/api/update-cluster/${clusterId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+};
+
+// ========== Source Content API ==========
+
+export const fetchSourceContent = async (pdfHash: string, page: number) => {
+  const response = await fetch(
+    `${API_BASE}/api/source-content?pdf_hash=${encodeURIComponent(pdfHash)}&page=${page}`
+  );
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+};

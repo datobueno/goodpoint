@@ -1,0 +1,84 @@
+{
+  "agent_mode": "implement",
+  "meta": {
+    "id": "IMP-INT-0901-01",
+    "version": "1.0.0"
+  },
+  "slice_ref": "SLC-INT-0901-related-sources",
+  "constraints": {
+    "no_new_features": true,
+    "minimal_changes_only": true,
+    "stack": "React + Vite + Tailwind"
+  },
+  "deliverable": {
+    "runnable": true,
+    "how_to_test_minutes": 5,
+    "files_report": true
+  },
+  "agent_rules": [
+    "Use figma ingest: specs/figma.ingest.googpoint-2456-912.json",
+    "Follow PRD-0901-related-sources and SLC-INT-0901-related-sources only",
+    "Do not add new dependencies",
+    "Implement cache by highlight_id with 5-10 minute TTL"
+  ],
+  "automated_test": {
+    "type": "manual",
+    "file": "manual",
+    "test_function": "manual_check_related_panel_integration",
+    "code": "Manual: select a highlight, verify related sections load; reselect the same highlight and confirm cached response is used."
+  },
+  "implementation_pattern": {
+    "pattern_name": "api_client_hook_with_cache",
+    "files_to_modify": [
+      "src/components/SourceContentView.tsx"
+    ],
+    "code_skeleton": "export function useRelatedContent(highlightId) {\\n  // fetch + cache\\n  return { data, loading, error };\\n}\\n",
+    "imports_needed": [
+      "import { useEffect, useMemo, useRef, useState } from \"react\";"
+    ]
+  },
+  "validation_checklist": {
+    "before_commit": [
+      "Related panel loads without blocking other UI",
+      "Empty and error states render per section",
+      "Cached data is reused for reselect"
+    ],
+    "acceptance_criteria": [
+      "RelatedPanel receives mapped props from hook",
+      "MultipleSources state is auto-detected"
+    ]
+  },
+  "change_constraints": {
+    "files_to_modify": [
+      "src/services/relatedApi.ts",
+      "src/hooks/useRelatedContent.ts",
+      "src/components/RelatedPanelContainer.tsx",
+      "src/components/SourceContentView.tsx"
+    ],
+    "functions_to_create": [
+      "fetchRelatedHighlights",
+      "fetchRelatedExcerpts",
+      "useRelatedContent",
+      "RelatedPanelContainer"
+    ],
+    "do_not_touch": [
+      "app.py"
+    ]
+  },
+  "io_examples": [
+    {
+      "scenario": "Load related data for a highlight",
+      "input": {
+        "highlight_id": "highlight-123"
+      },
+      "expected_output": {
+        "status": 200,
+        "response_time_ms": "< 800",
+        "body": {
+          "related_highlights_count": 3,
+          "related_excerpts_count": 3
+        }
+      }
+    }
+  ]
+}

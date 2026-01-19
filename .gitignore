@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+*.npy
+*.npy.backup
+
+# Node
+node_modules/
+dist/
+.DS_Store
+
+# Environment variables
+.env
+.env.local
+
+# Generated files
+generated/
+*.xlsx
+*.pdf
+
+# Debug files
+debug_*.py
+test_*.py
+
+# Logs
+*.log
+/tmp/
+
+# PDF directories
+pdfs_prueba/
+temp_pdfs/
+
+# Cache
+.pytest_cache/
+structures_cache/
+
+# Build artifacts
+public/data/

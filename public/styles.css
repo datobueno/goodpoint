@@ -1,0 +1,43 @@
+:root {
+  --background: 215 27% 97%;
+  --foreground: 222 47% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+  --primary: 225 75% 55%;
+  --primary-foreground: 210 40% 98%;
+  --secondary: 210 40% 96%;
+  --secondary-foreground: 222 47% 11%;
+  --muted: 220 14% 96%;
+  --muted-foreground: 215 16% 46%;
+  --accent: 242 70% 55%;
+  --accent-foreground: 210 40% 98%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 210 40% 98%;
+  --border: 214 15% 92%;
+  --input: 214 15% 92%;
+  --ring: 225 75% 55%;
+  --radius: 0.75rem;
+}
+
+* {
+  border-color: hsl(var(--border));
+}
+
+body {
+  background: radial-gradient(circle at 10% 20%, rgba(109, 164, 255, 0.12), transparent 25%),
+    radial-gradient(circle at 90% 10%, rgba(187, 107, 217, 0.14), transparent 28%),
+    hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+.slide-ghost {
+  opacity: 0.45;
+  transform: scale(0.98);
+}
+
+.drop-target {
+  outline: 2px dashed hsl(var(--primary));
+  outline-offset: 6px;
+}

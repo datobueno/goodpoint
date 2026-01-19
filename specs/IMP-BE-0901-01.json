@@ -1,0 +1,85 @@
+{
+  "agent_mode": "implement",
+  "meta": {
+    "id": "IMP-BE-0901-01",
+    "version": "1.0.0"
+  },
+  "slice_ref": "SLC-BE-0901-related-sources",
+  "constraints": {
+    "no_new_features": true,
+    "minimal_changes_only": true,
+    "stack": "Python FastAPI"
+  },
+  "deliverable": {
+    "runnable": true,
+    "how_to_test_minutes": 5,
+    "files_report": true
+  },
+  "agent_rules": [
+    "Follow PRD-0901-related-sources and SLC-BE-0901-related-sources only",
+    "Do not modify unrelated endpoints",
+    "Keep response shape backward-compatible when related params are absent"
+  ],
+  "automated_test": {
+    "type": "curl",
+    "file": "manual",
+    "test_function": "curl_related_highlights",
+    "code": "curl -s \"http://localhost:8000/api/highlights?related_to_id=HIGHLIGHT_ID&limit=3\" | head -c 500"
+  },
+  "implementation_pattern": {
+    "pattern_name": "endpoint_extension_related_query",
+    "files_to_modify": [
+      "app.py",
+      "services/highlight_service.py"
+    ],
+    "code_skeleton": "if related_to_id:\\n    related = highlight_service.find_related(highlight_id=related_to_id, limit=limit)\\n    return related\\n",
+    "imports_needed": [
+      "from services.highlight_service import HighlightService"
+    ]
+  },
+  "validation_checklist": {
+    "before_commit": [
+      "GET /api/highlights without related params returns existing response",
+      "GET /api/highlights with related_to_id returns sorted related list",
+      "No new dependencies added"
+    ],
+    "acceptance_criteria": [
+      "Related results use BGE similarity ordering",
+      "Limit param caps results"
+    ]
+  },
+  "change_constraints": {
+    "files_to_modify": [
+      "app.py",
+      "services/highlight_service.py"
+    ],
+    "functions_to_modify": [
+      "list_highlights"
+    ],
+    "functions_to_create": [
+      "find_related_highlights"
+    ],
+    "do_not_touch": [
+      "src/"
+    ]
+  },
+  "io_examples": [
+    {
+      "scenario": "Fetch related highlights by id",
+      "input": {
+        "request": "GET /api/highlights?related_to_id=highlight-1&limit=3"
+      },
+      "expected_output": {
+        "status": 200,
+        "body": {
+          "highlights": [
+            {
+              "id": "highlight-2",
+              "relevance_score": 0.87
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

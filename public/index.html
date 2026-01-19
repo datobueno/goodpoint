@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Slides de Key Terms</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --background: 215 27% 97%;
+      --foreground: 222 47% 11%;
+      --card: 0 0% 100%;
+      --card-foreground: 222 47% 11%;
+      --primary: 225 75% 55%;
+      --primary-foreground: 210 40% 98%;
+      --secondary: 210 40% 96%;
+      --secondary-foreground: 222 47% 11%;
+      --muted: 220 14% 96%;
+      --muted-foreground: 215 16% 46%;
+      --accent: 242 70% 55%;
+      --accent-foreground: 210 40% 98%;
+      --destructive: 0 84% 60%;
+      --destructive-foreground: 210 40% 98%;
+      --border: 214 15% 92%;
+      --input: 214 15% 92%;
+      --ring: 225 75% 55%;
+      --radius: 0.75rem;
+    }
+    * { border-color: hsl(var(--border)); }
+    body {
+      background: radial-gradient(circle at 10% 20%, rgba(109, 164, 255, 0.12), transparent 25%),
+        radial-gradient(circle at 90% 10%, rgba(187, 107, 217, 0.14), transparent 28%),        hsl(var(--background));
+      color: hsl(var(--foreground));
+      font-family: 'Space Grotesk', sans-serif;
+    }
+    .slide-ghost { opacity: 0.45; transform: scale(0.98); }
+    .drop-target { outline: 2px dashed hsl(var(--primary)); outline-offset: 6px; }
+  </style>
+  <script>
+    tailwind.config = {
+      darkMode: ["class"],
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Space Grotesk"', "Inter", "system-ui", "sans-serif"],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="min-h-screen font-sans antialiased">
+  <div class="w-full">
+    <div class="container max-w-6xl py-10 mx-auto px-4">
+      <header class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div>
+          <p class="text-xs uppercase tracking-[0.2em] text-muted-foreground">SLIDES GENERATOR</p>
+          <h1 class="text-3xl font-semibold tracking-tight">Key Terms Deck</h1>
+          <p class="text-muted-foreground text-sm max-w-2xl">
+            Importa tu Excel con términos clave. El sistema buscará automáticamente columnas "Color" y "Texto"
+          </p>
+        </div>
+        <div class="flex flex-col gap-2 md:items-end md:gap-3 w-full md:w-auto">
+          <div class="flex items-center gap-2">
+            <label for="upload-input" class="inline-flex cursor-pointer items-center gap-2 rounded-lg border bg-white/80 px-3 py-2 text-sm font-semibold shadow-sm transition hover:-translate-y-[1px] hover:shadow">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4 text-emerald-600">
+                <path d="M4 5a3 3 0 0 1 3-3h6.586A2 2 0 0 1 15 2.586L19.414 7A2 2 0 0 1 20 8.414V19a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V5Z" opacity=".2"/>
+                <path d="M13 2.586V6a2 2 0 0 0 2 2h3.414L13 2.586Z"/>
+              </svg>
+              Seleccionar Excel
+            </label>
+            <span id="file-name" class="text-xs text-muted-foreground truncate max-w-[140px] md:max-w-[200px]">Sin archivo</span>
+            <button id="upload-btn" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-[1px] hover:shadow min-w-[110px]">
+              <span id="upload-btn-text">Importar</span>
+              <span id="upload-spinner" class="hidden">
+                <svg class="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+              </span>
+            </button>
+          </div>
+          <input id="upload-input" type="file" accept=".xlsx,.xls" class="hidden" />
+          <div class="flex items-center gap-2 text-xs text-muted-foreground">
+            <div id="upload-inline-spinner" class="hidden h-4 w-4 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent"></div>
+            <p id="upload-status">Selecciona un archivo Excel para comenzar</p>
+          </div>
+        </div>
+      </header>
+
+      <div class="mt-8 grid gap-6 md:grid-cols-[1.1fr_1fr]">
+        <section class="rounded-2xl border bg-card/70 p-6 shadow-sm backdrop-blur-sm">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="text-xs uppercase tracking-[0.2em] text-muted-foreground">Vista previa</p>
+              <h2 class="text-xl font-semibold">Slide activa</h2>
+            </div>
+            <div class="flex gap-2">
+              <button id="prev-btn" class="rounded-lg border px-3 py-2 text-sm font-medium transition hover:bg-muted" type="button">Anterior</button>
+              <button id="next-btn" class="rounded-lg border px-3 py-2 text-sm font-medium transition hover:bg-muted" type="button">Siguiente</button>
+            </div>
+          </div>
+          <div class="mt-6 flex min-h-[220px] items-center justify-center rounded-2xl border bg-gradient-to-br from-primary/10 via-white to-accent/10 p-6 shadow-inner">
+            <div class="text-center space-y-3">
+              <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow">
+                <span class="text-lg font-semibold" id="preview-index">—</span>
+              </div>
+              <p class="text-2xl font-semibold leading-tight" id="preview-term">Sin slides</p>
+              <p class="text-sm text-muted-foreground" id="preview-sub">Importa un Excel para comenzar</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="rounded-2xl border bg-card/80 p-5 shadow-sm backdrop-blur-sm">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs uppercase tracking-[0.2em] text-muted-foreground">Slides</p>
+              <h2 class="text-lg font-semibold">Términos encontrados</h2>
+            </div>
+            <span class="rounded-full bg-secondary px-3 py-1 text-xs font-medium" id="slide-count">0 slides</span>
+          </div>
+          <ul id="slide-list" class="mt-4 space-y-3"></ul>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Estado de la aplicación
+    const state = {
+      slides: [],
+      activeId: null,
+      draggingId: null,
+      selectedFile: null
+    };
+
+    // Elementos del DOM
+    const elements = {};
+    const selectors = [
+      'slide-list', 'preview-term', 'preview-index', 'preview-sub', 
+      'slide-count', 'prev-btn', 'next-btn', 'upload-input', 
+      'upload-btn', 'file-name', 'upload-status'
+    ];
+
+    // Funciones de utilidad
+    const setStatus = (text) => {
+      if (elements['upload-status']) elements['upload-status'].textContent = text;
+    };
+
+    const setLoading = (isLoading) => {
+      const btnSpinner = document.getElementById('upload-spinner');
+      const btnText = document.getElementById('upload-btn-text');
+      const inlineSpinner = document.getElementById('upload-inline-spinner');
+      const uploadBtn = elements['upload-btn'];
+      
+      if (btnSpinner) btnSpinner.classList.toggle('hidden', !isLoading);
+      if (btnText) btnText.textContent = isLoading ? 'Importando...' : 'Importar';
+      if (inlineSpinner) inlineSpinner.classList.toggle('hidden', !isLoading);
+      if (uploadBtn) {
+        uploadBtn.disabled = isLoading;
+        uploadBtn.classList.toggle('opacity-70', isLoading);
+        uploadBtn.classList.toggle('cursor-not-allowed', isLoading);
+      }
+    };
+
+    const isKeyColor = (value) => {
+      const norm = (value || '').toString().trim().toLowerCase();
+      return ['término clave', 'termino clave', 'key term', 'clave', 'amarillo'].some(k => norm.includes(k));
+    };
+
+    const cleanTexto = (value) => {
+      return (value || '').toString().replace(/^\s*\[\d+(?:\.\d+)?\]\s*/, '').trim();
+    };
+
+    const loadTerms = (terms) => {
+      const cleaned = terms.map(t => (t || '').toString().trim()).filter(Boolean);
+      if (cleaned.length === 0) return;
+      state.slides = cleaned.map((term, idx) => ({ id: Date.now() + idx, term }));
+      state.activeId = state.slides[0].id;
+      render();
+      setStatus(`✓ ${cleaned.length} término${cleaned.length !== 1 ? 's' : ''} importado${cleaned.length !== 1 ? 's' : ''}`);
+    };
+
+    const parseExcel = (data) => {
+      if (typeof XLSX === 'undefined') {
+        alert('Error: No se pudo cargar la librería XLSX');
+        return [];
+      }
+      
+      try {
+        console.log('📊 Iniciando análisis del Excel...');
+        const workbook = XLSX.read(data, { type: 'array' });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        
+        if (!rows || rows.length === 0) {
+          console.warn('⚠️ El Excel está vacío');
+          return [];
+        }
+        
+        const header = rows[0].map(h => (h || '').toString().trim().toLowerCase());
+        console.log('📋 Columnas encontradas:', header);
+        
+        const colorIdx = header.findIndex(h => h.includes('color') || h.includes('tipo'));
+        const textoIdx = header.findIndex(h => h.includes('texto') || h.includes('text') || h.includes('contenido'));
+        
+        console.log(`🔍 Índice Color: ${colorIdx}, Índice Texto: ${textoIdx}`);
+        
+        let terms = [];
+        
+        if (colorIdx >= 0 && textoIdx >= 0) {
+          console.log('✅ Usando método: filtrar por Color "Término clave" + extraer Texto');
+          let foundCount = 0;
+          terms = rows.slice(1).filter(r => {
+            const isKey = isKeyColor(r[colorIdx]);
+            if (isKey) {
+              foundCount++;
+              console.log(`  ✓ Fila ${foundCount}: "${r[textoIdx]}"`);
+            }
+            return isKey;
+          }).map(r => cleanTexto(r[textoIdx])).filter(Boolean);
+          
+          console.log(`📦 Total términos clave encontrados: ${terms.length}`);
+        } else {
+          console.warn('⚠️ No se encontraron columnas "Color" y "Texto". Usando primera columna.');
+          terms = rows.slice(1).map(r => (r[0] || '').toString().trim()).filter(Boolean);
+        }
+        
+        return terms;
+      } catch (error) {
+        console.error('❌ Error al procesar Excel:', error);
+        alert('Error al procesar el archivo: ' + error.message);
+        return [];
+      }
+    };
+
+    const handleFile = (file) => {
+      console.log('📁 Archivo seleccionado:', file.name);
+      setStatus('Extrayendo información...');
+      setLoading(true);
+      
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const result = event.target.result;
+          console.log('📖 Archivo leído, procesando...');
+          
+          const terms = parseExcel(result);
+          
+          if (!terms || terms.length === 0) {
+            alert('No se encontraron términos clave.\\n\\nVerifica que tu Excel tenga:\\n• Una columna "Color" con "Término clave"\\n• Una columna "Texto" con los términos');
+            setStatus('❌ No se encontraron términos clave');
+            setLoading(false);
+            return;
+          }
+          
+          loadTerms(terms);
+          setLoading(false);
+        } catch (error) {
+          console.error('❌ Error:', error);
+          alert('Error al procesar el archivo: ' + error.message);
+          setStatus('❌ Error al procesar');
+          setLoading(false);
+        }
+      };
+      
+      reader.onerror = () => {
+        alert('Error al leer el archivo');
+        setStatus('❌ Error de lectura');
+        setLoading(false);
+      };
+      
+      reader.readAsArrayBuffer(file);
+    };
+
+    const setActive = (id) => {
+      state.activeId = id;
+      render();
+    };
+
+    const renderPreview = () => {
+      const { previewIndex, previewSub, previewTerm } = elements;
+      if (!state.activeId || state.slides.length === 0) {
+        previewIndex.textContent = '—';
+        previewTerm.textContent = 'Sin slides';
+        previewSub.textContent = 'Importa un Excel para comenzar';
+        return;
+      }
+      const idx = state.slides.findIndex(s => s.id === state.activeId);
+      const slide = state.slides[idx];
+      previewIndex.textContent = idx + 1;
+      previewTerm.textContent = slide.term || 'Término sin texto';
+      previewSub.textContent = 'Key term';
+    };
+
+    const makeSlideItem = (slide, index) => {
+      const li = document.createElement('li');
+      li.className = 'group rounded-xl border bg-white/90 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md';
+      li.dataset.id = slide.id;
+      
+      if (slide.id === state.activeId) {
+        li.classList.add('border-primary/50', 'shadow-lg');
+      }
+
+      const row = document.createElement('div');
+      row.className = 'flex items-start gap-3';
+
+      const badge = document.createElement('div');
+      badge.className = 'mt-0.5 flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-sm font-semibold text-primary';
+      badge.textContent = index + 1;
+
+      const content = document.createElement('div');
+      content.className = 'flex-1 space-y-2';
+
+      const header = document.createElement('div');
+      header.className = 'flex items-center justify-between gap-2';
+
+      const title = document.createElement('p');
+      title.className = 'font-semibold leading-tight';
+      title.textContent = slide.term || 'Término sin texto';
+
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs font-semibold text-destructive transition hover:bg-destructive hover:text-destructive-foreground';
+      deleteBtn.textContent = 'Eliminar';
+
+      header.append(title, deleteBtn);
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = slide.term;
+      input.className = 'w-full rounded-lg border px-3 py-2 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30';
+      input.placeholder = 'Editar término...';
+
+      content.append(header, input);
+      row.append(badge, content);
+      li.append(row);
+
+      li.addEventListener('click', (e) => {
+        if (e.target === deleteBtn || e.target === input) return;
+        setActive(slide.id);
+      });
+
+      deleteBtn.addEventListener('click', () => {
+        state.slides = state.slides.filter(s => s.id !== slide.id);
+        if (state.activeId === slide.id) {
+          state.activeId = state.slides[0]?.id ?? null;
+        }
+        render();
+      });
+
+      input.addEventListener('input', (e) => {
+        const value = e.target.value;
+        slide.term = value;
+        title.textContent = value || 'Término sin texto';
+        if (slide.id === state.activeId) {
+          elements.previewTerm.textContent = value || 'Término sin texto';
+        }
+      });
+
+      return li;
+    };
+
+    const renderList = () => {
+      const { slideList, slideCount } = elements;
+      slideList.innerHTML = '';
+      state.slides.forEach((slide, idx) => {
+        const item = makeSlideItem(slide, idx);
+        slideList.appendChild(item);
+      });
+      slideCount.textContent = `${state.slides.length} slide${state.slides.length !== 1 ? 's' : ''}`;
+    };
+
+    const render = () => {
+      if (state.slides.length === 0) {
+        state.activeId = null;
+      } else if (!state.slides.find(s => s.id === state.activeId)) {
+        state.activeId = state.slides[0].id;
+      }
+      renderList();
+      renderPreview();
+    };
+
+    const bindActions = () => {
+      const { uploadInput, uploadBtn, fileName, prevBtn, nextBtn } = elements;
+
+      uploadInput.addEventListener('change', (event) => {
+        const file = event.target.files?.[0];
+        state.selectedFile = file ?? null;
+        
+        if (fileName) {
+          fileName.textContent = state.selectedFile ? state.selectedFile.name : 'Sin archivo';
+          fileName.title = state.selectedFile ? state.selectedFile.name : '';
+        }
+        
+        if (state.selectedFile) {
+          setStatus(`📁 Archivo: ${state.selectedFile.name}`);
+        } else {
+          setStatus('Selecciona un archivo Excel');
+        }
+      });
+
+      uploadBtn.addEventListener('click', () => {
+        if (!state.selectedFile) {
+          alert('Por favor, selecciona un archivo Excel primero');
+          setStatus('⚠️ Selecciona un archivo');
+          return;
+        }
+        handleFile(state.selectedFile);
+      });
+
+      prevBtn.addEventListener('click', () => {
+        if (!state.activeId || state.slides.length === 0) return;
+        const idx = state.slides.findIndex(s => s.id === state.activeId);
+        const nextIdx = (idx - 1 + state.slides.length) % state.slides.length;
+        state.activeId = state.slides[nextIdx].id;
+        render();
+      });
+
+      nextBtn.addEventListener('click', () => {
+        if (!state.activeId || state.slides.length === 0) return;
+        const idx = state.slides.findIndex(s => s.id === state.activeId);
+        const nextIdx = (idx + 1) % state.slides.length;
+        state.activeId = state.slides[nextIdx].id;
+        render();
+      });
+    };
+
+    // Inicialización
+    document.addEventListener('DOMContentLoaded', () => {
+      selectors.forEach(id => {
+        elements[id] = document.getElementById(id);
+      });
+      render();
+      bindActions();
+      console.log('✅ Aplicación iniciada correctamente');
+      console.log('💡 Abre la consola para ver mensajes de debug durante la importación');
+    });
+  </script>
+</body>
+</html>

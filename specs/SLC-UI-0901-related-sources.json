@@ -1,0 +1,219 @@
+{
+  "agent_mode": "plan",
+  "meta": {
+    "id": "SLC-UI-0901-related-sources",
+    "version": "1.0.0",
+    "name": "Related panel (single and multiple sources)"
+  },
+  "sequence": 901,
+  "mcp_requirements": {
+    "server": "figma",
+    "inputs": {
+      "figma_urls": [
+        "https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/googPoint?node-id=2456-912"
+      ]
+    },
+    "expected_outputs": [
+      "component_tree",
+      "styles_tokens",
+      "layout_constraints",
+      "variants_states",
+      "annotations"
+    ],
+    "cache_root": "/specs/_mcp_cache/figma"
+  },
+  "mcp_context_bundle": {
+    "path": "/specs/_mcp_cache/figma/figma.bundle.googpoint-2456-912.json",
+    "last_synced_at": "2026-01-16T14:58:47Z"
+  },
+  "design_context_requirements": [
+    "Related panel states (single source vs multiple sources)",
+    "Excerpt typography and underline styling",
+    "Section spacing and vertical rhythm"
+  ],
+  "figma_annotations": [
+    {
+      "id": "ann-related-note-1",
+      "figma_url": "https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/googPoint?node-id=2457-922",
+      "node_id": "2457:922",
+      "text": "Second block of sources is f"
+    },
+    {
+      "id": "ann-related-highlights",
+      "figma_url": "https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/googPoint?node-id=2457-932",
+      "node_id": "2457:932",
+      "text": "GET api/highlights\n\n  \n\nadd new method to call BGE with api/highlights"
+    },
+    {
+      "id": "ann-related-excerpt",
+      "figma_url": "https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/googPoint?node-id=2457-922",
+      "node_id": "2457:922",
+      "text": "New endpoint api/related-excerpt GET\n\n  \n\nDatas returning:\n\n  \n\n\\-page\n\n\\-line\n\n\\-excerpt\\_text\n\n\\-source\n\n\\-id\n\n\\-other useful metada"
+    },
+    {
+      "id": "ann-related-arxiv",
+      "figma_url": "https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/googPoint?node-id=2458-984",
+      "node_id": "2458:984",
+      "text": "This excerpt com from arxiv.org api. These are real excerpt from the research papers.\n\n  \n\nWe need to think how to show this info.\n\n1\\. Should we create and edpoint for external sources, and feed the pdf throught the api and make process-pdf to store the info and show it here\n\n  \n\n2.Should we process call arxiv api and process the paper without storing it our self\\'? Think about it"
+    },
+    {
+      "id": "ann-related-excerpt-short",
+      "figma_url": "https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/googPoint?node-id=2458-984",
+      "node_id": "2458:984",
+      "text": "api/related-excerpt GET"
+    }
+  ],
+  "single_responsibility": "Define the Related panel UI with single-source and multi-source layouts, matching typography, spacing, and section grouping from Figma.",
+  "ui_contract": {
+    "screens": [
+      "Related panel (highlight detail)"
+    ],
+    "components": [
+      "RelatedPanel",
+      "RelatedHighlightsSection",
+      "RelatedExcerptSection",
+      "RelatedSourceLine"
+    ],
+    "routes": [],
+    "api_endpoints": [
+      "/api/highlights",
+      "/api/related-excerpt"
+    ],
+    "inputs_required": [
+      "highlight_id",
+      "multipleSources",
+      "max_items_per_section"
+    ]
+  },
+  "interaction_plan": {
+    "flows": [
+      {
+        "name": "Render related (single source)",
+        "steps": [
+          {
+            "view": "Related panel (single source)",
+            "interaction": "On highlight selection, render one excerpt block and source line",
+            "components": [
+              "RelatedPanel",
+              "RelatedExcerptSection",
+              "RelatedSourceLine"
+            ],
+            "notes": [
+              "Only excerpt + source line are shown in this state"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Render related (multiple sources)",
+        "steps": [
+          {
+            "view": "Related panel (multiple sources)",
+            "interaction": "Render related highlights, related excerpts, and external sources sections",
+            "components": [
+              "RelatedPanel",
+              "RelatedHighlightsSection",
+              "RelatedExcerptSection",
+              "RelatedSourceLine"
+            ],
+            "notes": [
+              "Keep internal vs external sections separate",
+              "Maintain 16px intra-section gap and 56px inter-section gap"
+            ]
+          }
+        ]
+      }
+    ],
+    "component_changes": {
+      "new": [
+        "RelatedPanel",
+        "RelatedHighlightsSection",
+        "RelatedExcerptSection",
+        "RelatedSourceLine"
+      ],
+      "modified": [
+        "Highlight detail container to host RelatedPanel"
+      ],
+      "removed": [],
+      "notes": [
+        "Presentational components only; data injected via props"
+      ]
+    },
+    "notes": [
+      "multipleSources is auto-detected; no user-facing toggle in v1"
+    ]
+  },
+  "storybook_plan": {
+    "new_components": [
+      "RelatedPanel"
+    ],
+    "new_entities": [],
+    "stories": [
+      "RelatedPanel/SingleSource",
+      "RelatedPanel/MultipleSources",
+      "RelatedPanel/EmptyStates"
+    ],
+    "notes": [
+      "Use fixture data matching Figma copy and underline styling"
+    ]
+  },
+  "dependencies_impact": {
+    "new_libraries": [],
+    "library_rationale": "Presentational UI uses existing stack; no new libraries needed."
+  },
+  "files_impact": {
+    "files_to_modify": [
+      "src/components/SourceContentView.tsx"
+    ],
+    "files_to_create": [
+      "src/components/RelatedPanel.tsx",
+      "src/components/RelatedHighlightsSection.tsx",
+      "src/components/RelatedExcerptSection.tsx",
+      "src/components/RelatedSourceLine.tsx",
+      "src/stories/RelatedPanel.stories.tsx"
+    ]
+  },
+  "execution_constraints": {
+    "no_code_changes": true
+  },
+  "downstream_artifacts": {
+    "imp_schema_path": "/prompts_templates/implementation.request.schema.json",
+    "create": [
+      {
+        "domain": "ui",
+        "link_rules": {
+          "slice_ref": "IMP.slice_ref = SLC.meta.id",
+          "slice_sequence": "IMP.slice_sequence = SLC.sequence",
+          "slice_version": "IMP.slice_version = SLC.meta.version",
+          "mcp_bundle_path": "IMP.mcp_context_ref.path = SLC.mcp_context_bundle.path"
+        }
+      },
+      {
+        "domain": "int",
+        "link_rules": {
+          "slice_ref": "IMP.slice_ref = SLC.meta.id",
+          "slice_sequence": "IMP.slice_sequence = SLC.sequence",
+          "slice_version": "IMP.slice_version = SLC.meta.version",
+          "mcp_bundle_path": "IMP.mcp_context_ref.path = SLC.mcp_context_bundle.path"
+        }
+      }
+    ]
+  },
+  "open_questions": [],
+  "five_minute_test": {
+    "setup": [
+      "Run Storybook"
+    ],
+    "steps": [
+      "Open RelatedPanel SingleSource story",
+      "Open RelatedPanel MultipleSources story",
+      "Verify underline styling and spacing"
+    ],
+    "expected": [
+      "SingleSource renders only excerpt + source line",
+      "MultipleSources shows three sections with correct gaps",
+      "Typography matches Figma sizes (16px and 21px)"
+    ]
+  },
+  "final_agent_statement": "Todo claro. Validado para implementar"
+}
