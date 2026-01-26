@@ -389,8 +389,8 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
               className={canPickColor ? "relative inline px-0.5 text-black cursor-pointer" : "relative inline px-0.5 text-black"}
               style={
                 segment.isActive
-                  ? buildActiveHighlightStyle(segment.color)
-                  : buildHighlightStyle(segment.color)
+                  ? buildActiveHighlightStyle(segment.colorHex)
+                  : buildHighlightStyle(segment.colorHex)
               }
               onClick={(event) => {
                 event.stopPropagation();

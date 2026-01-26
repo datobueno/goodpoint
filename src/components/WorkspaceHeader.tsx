@@ -19,7 +19,7 @@ export const WorkspaceHeader: React.FC<WorkspaceHeaderProps> = ({
     <SourceContentToolbar onClose={onClose} actions={actions} />
     <p
       className="text-[21px] font-semibold leading-[30px] text-black"
-      style={{ fontFamily: "Playfair Display" }}
+      style={{ fontFamily: "\"Playfair Display\", serif" }}
     >
       {spaceName}
     </p>

@@ -14,7 +14,7 @@ from typing import Dict, List, Tuple, Any, Optional
 from uuid import uuid4
 
 import openpyxl
-from fastapi import FastAPI, File, HTTPException, UploadFile, Request, BackgroundTasks
+from fastapi import FastAPI, File, HTTPException, UploadFile, Request, BackgroundTasks, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -28,18 +28,83 @@ from repositories.json_storage import JsonStorage
 from services.highlight_service import HighlightService
 from services.embedding_service import get_embedding_service
 
-app = FastAPI(title="KeySlides PDF Processor", version="1.0.1")
+# Import para calcular hash de PDFs
+from scripts.extraer_subrayados import get_pdf_hash
+
+# Supabase repository
+from repositories.supabase_repository import insert_source, insert_highlights
+
+# API Models
+from api_models import (
+    HighlightResponse,
+    CreateHighlightRequest,
+    UpdateHighlightColorRequest,
+    ClusterResponse,
+    CreateClusterRequest,
+    AssignHighlightsToClusterRequest,
+    SpaceResponse,
+    CreateSpaceRequest,
+    MoveHighlightsToSpaceRequest,
+    ProcessPDFsResponse,
+    DocumentStructureResponse,
+    SearchHighlightsRequest,
+    SearchResultResponse,
+    ErrorResponse
+)
+
+app = FastAPI(
+    title="Highlights API - PDF Processing & Semantic Search",
+    description="""
+    ## 🎯 API para procesamiento de PDFs con highlights y búsqueda semántica
+    
+    Esta API permite:
+    * 📄 **Procesar PDFs** y extraer highlights de colores
+    * 🎨 **Gestionar highlights** con colores personalizados
+    * 🔍 **Búsqueda semántica** usando embeddings BGE-M3
+    * 📁 **Organizar en clusters** y espacios temáticos
+    * 🧠 **Clustering automático** con agrupación semántica
+    
+    ### Colores soportados
+    * `interesante` (amarillo #FFD400)
+    * `término clave` (verde #5FB236)
+    * `buscar` (rojo #FF6666)
+    * `ejemplo` (azul #0000FF)
+    * `naranja` (#FFA500)
+    * `púrpura` (#800080)
+    * Y más...
+    
+    ### Flujo típico
+    1. POST /api/process-pdfs - Subir y procesar PDFs
+    2. GET /api/highlights - Obtener todos los highlights
+    3. POST /api/clusters - Crear agrupaciones semánticas
+    4. GET /api/highlights/search - Buscar por similitud
+    """,
+    version="2.0.0",
+    contact={
+        "name": "Highlights Team",
+        "email": "support@highlights.app",
+    },
+    license_info={
+        "name": "MIT",
+    },
+)
 
 # Compresión gzip para respuestas grandes (>500 bytes)
 app.add_middleware(GZipMiddleware, minimum_size=500)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+allowed_origins_env = os.getenv("ALLOWED_ORIGINS", "")
+allowed_origins = [origin.strip() for origin in allowed_origins_env.split(",") if origin.strip()]
+cors_kwargs = {
+    "allow_credentials": True,
+    "allow_methods": ["*"],
+    "allow_headers": ["*"],
+}
+if allowed_origins:
+    cors_kwargs["allow_origins"] = allowed_origins
+else:
+    cors_kwargs["allow_origin_regex"] = r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"
+
+app.add_middleware(CORSMiddleware, **cors_kwargs)
 
 
 @app.exception_handler(HTTPException)
@@ -943,10 +1008,10 @@ async def analyze_colors(files: List[UploadFile] = File(...)):
 
 def run_extractor_over_folder(folder: str) -> str:
     """
-    Ejecuta extraer_subrayados.py sobre la carpeta dada.
+    Ejecuta scripts/extraer_subrayados.py sobre la carpeta dada.
     Devuelve la ruta al Excel generado.
     """
-    script_path = os.path.join(os.path.dirname(__file__), "extraer_subrayados.py")
+    script_path = os.path.join(os.path.dirname(__file__), "scripts", "extraer_subrayados.py")
     excel_path = os.path.join(folder, "resumen_highlights.xlsx")
 
     cmd = [sys.executable, script_path, folder]
@@ -1048,7 +1113,56 @@ def apply_upload_dates(highlights: List[Dict[str, Any]], upload_dates: Dict[str,
         highlight["upload_date"] = upload_date
 
 
-@app.post("/api/process-pdfs")
+@app.post(
+    "/api/process-pdfs",
+    response_model=ProcessPDFsResponse,
+    tags=["PDF Processing"],
+    summary="Procesar PDFs y extraer highlights",
+    description="""
+    Endpoint principal para subir y procesar PDFs con highlights de colores.
+    
+    ### Proceso:
+    1. **Upload**: Acepta hasta 10 PDFs simultáneamente
+    2. **Extracción**: Detecta highlights por color (amarillo, verde, rosa, etc.)
+    3. **OCR**: Extrae texto con PyMuPDF
+    4. **Normalización**: Genera embeddings BGE-M3
+    5. **Persistencia**: Guarda en JSON y Excel
+    
+    ### Límites:
+    - **Máximo 10 PDFs** por request
+    - **25 MB** por archivo
+    - Formatos: `.pdf` únicamente
+    
+    ### Colores detectados:
+    Los highlights deben estar en formato Adobe Reader/Preview con colores:
+    - Amarillo → `interesante`
+    - Verde → `término clave`
+    - Rojo/Rosa → `buscar`
+    - Azul → `ejemplo`
+    
+    ### Background tasks:
+    Genera embeddings en segundo plano para búsqueda semántica.
+    """,
+    responses={
+        200: {
+            "description": "PDFs procesados exitosamente",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "message": "PDFs procesados exitosamente",
+                        "pdfs_processed": 3,
+                        "highlights_extracted": 142,
+                        "unique_colors": 4,
+                        "colors": ["interesante", "término clave", "buscar"],
+                        "json_path": "/generated/highlights.json"
+                    }
+                }
+            }
+        },
+        400: {"description": "Archivo inválido o límite excedido", "model": ErrorResponse},
+        413: {"description": "Archivo demasiado grande (>25MB)", "model": ErrorResponse}
+    }
+)
 async def process_pdfs(background_tasks: BackgroundTasks, files: List[UploadFile] = File(...)):
     if not files:
         raise http_error(400, "INVALID_FILE", "No se enviaron archivos.")
@@ -1064,6 +1178,8 @@ async def process_pdfs(background_tasks: BackgroundTasks, files: List[UploadFile
     colors: List[str] = []
     highlights_count = 0
     upload_dates = build_upload_date_map(files)
+    pdf_hashes = []  # Mover fuera del with statement
+    filename_to_hash = {}
 
     try:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -1114,26 +1230,41 @@ async def process_pdfs(background_tasks: BackgroundTasks, files: List[UploadFile
                 highlights = [normalize_highlight_for_api(h) for h in with_paragraph]
             
             # ========== NUEVO: Copiar PDFs y calcular hashes ANTES de persistir JSON ==========
-            from extraer_subrayados import get_pdf_hash
-            
             temp_pdfs_dir = 'temp_pdfs'
             os.makedirs(temp_pdfs_dir, exist_ok=True)
+            os.makedirs(GENERATED_DIR, exist_ok=True)
             
-            pdf_hashes = []
-            filename_to_hash = {}  # Mapeo filename → hash
+            # pdf_hashes y filename_to_hash ya están definidos fuera del with
             
+            print(f"[process-pdfs] Calculando hashes y generando contenido para {len(files)} archivos...")
             for idx, upload in enumerate(files):
                 file_name = upload.filename or f"file_{idx}.pdf"
                 source_path = os.path.join(tmpdir, file_name)
+                
+                print(f"[process-pdfs] Procesando {file_name}, source_path existe: {os.path.exists(source_path)}")
                 
                 if os.path.exists(source_path):
                     # Copiar a temp_pdfs/
                     dest_path = os.path.join(temp_pdfs_dir, file_name)
                     try:
                         shutil.copy(source_path, dest_path)
+                        print(f"[process-pdfs] Copiado a {dest_path}")
                         
                         # Calcular hash
                         pdf_hash = get_pdf_hash(dest_path)
+                        print(f"[process-pdfs] Hash calculado: {pdf_hash}")
+                        
+                        # Generar contenido completo inmediatamente
+                        content_cache_path = os.path.join(GENERATED_DIR, f"{pdf_hash}_content.json")
+                        if not os.path.exists(content_cache_path):
+                            print(f"[process-pdfs] Generando contenido para {file_name}...")
+                            content_data = extract_pdf_full_content(dest_path)
+                            with open(content_cache_path, 'w', encoding='utf-8') as f:
+                                json.dump(content_data, f, ensure_ascii=False, indent=2)
+                            print(f"[process-pdfs] ✓ Contenido generado: {content_cache_path}")
+                        else:
+                            print(f"[process-pdfs] Contenido ya existe en caché: {content_cache_path}")
+                        
                         pdf_hashes.append({
                             "filename": file_name,
                             "hash": pdf_hash
@@ -1141,7 +1272,13 @@ async def process_pdfs(background_tasks: BackgroundTasks, files: List[UploadFile
                         filename_to_hash[file_name] = pdf_hash
                         print(f"[process-pdfs] ✓ PDF persistido: {file_name} (hash: {pdf_hash[:8]}...)")
                     except Exception as e:
-                        print(f"[process-pdfs] WARN: No se pudo copiar {file_name}: {e}")
+                        print(f"[process-pdfs] ERROR procesando {file_name}: {e}")
+                        import traceback
+                        traceback.print_exc()
+                else:
+                    print(f"[process-pdfs] WARN: source_path no existe: {source_path}")
+            
+            print(f"[process-pdfs] Total hashes calculados: {len(pdf_hashes)}")
             
             # Añadir pdf_hash a cada highlight basado en su source
             for h in highlights:
@@ -1151,6 +1288,26 @@ async def process_pdfs(background_tasks: BackgroundTasks, files: List[UploadFile
                     if source.startswith(filename) or filename in source:
                         h['pdf_hash'] = hash_val
                         break
+            # Persistir pdf_hash en highlights.json si existe
+            if filename_to_hash and os.path.isfile(GENERATED_JSON_PATH):
+                try:
+                    with open(GENERATED_JSON_PATH, "r", encoding="utf-8") as f:
+                        stored_highlights = json.load(f)
+                    if isinstance(stored_highlights, list):
+                        for item in stored_highlights:
+                            if item.get("pdf_hash"):
+                                continue
+                            source = (item.get("source") or item.get("article") or "").strip()
+                            if not source:
+                                continue
+                            for filename, hash_val in filename_to_hash.items():
+                                if source.startswith(filename) or filename in source:
+                                    item["pdf_hash"] = hash_val
+                                    break
+                        save_json_atomic(GENERATED_JSON_PATH, stored_highlights, ensure_ascii=False, indent=2)
+                        print("[process-pdfs] ✓ highlights.json actualizado con pdf_hash")
+                except Exception as exc:
+                    print(f"[process-pdfs] WARN no se pudo actualizar pdf_hash en highlights.json: {exc}")
             # ========== FIN NUEVO ==========
             
             # YA NO SE USA: highlights_api.json redundante con highlights.json
@@ -1172,16 +1329,62 @@ async def process_pdfs(background_tasks: BackgroundTasks, files: List[UploadFile
         # Generar caché de embeddings en background (PF-0003)
         background_tasks.add_task(generate_embeddings_cache)
         
+        # ========== GUARDAR EN SUPABASE ==========
+        print("[process-pdfs] Guardando en Supabase...")
+        try:
+            # 1. Guardar sources (PDFs)
+            for pdf_info in pdf_hashes:
+                insert_source(
+                    hash=pdf_info["hash"],
+                    filename=pdf_info["filename"]
+                )
+            print(f"[process-pdfs] ✓ {len(pdf_hashes)} sources guardados en Supabase")
+            
+            # 2. Preparar highlights para Supabase
+            highlights_for_db = []
+            for h in highlights:
+                highlights_for_db.append({
+                    "id": h.get("id"),
+                    "highlighted_text": h.get("highlighted_text") or h.get("text", ""),
+                    "embedded_text": h.get("embedded_text") or h.get("embedding_text"),
+                    "color_label": h.get("color", ""),  # color del extractor → color_label temporal
+                    "color_hex": h.get("color_hex"),
+                    "source_hash": h.get("pdf_hash"),
+                    "page": h.get("page"),
+                    "line_start": h.get("line_start") or h.get("lineStart"),
+                    "line_end": h.get("line_end") or h.get("lineEnd"),
+                    "position_confidence": h.get("position_confidence") or h.get("positionConfidence"),
+                    "is_paragraph_start": h.get("is_paragraph_start") or h.get("isParagraphStart", False),
+                    "cluster_id": h.get("cluster_id") or h.get("clusterId"),
+                    "paragraph": h.get("paragraph"),
+                    "highlight_parts": h.get("highlight_parts")
+                })
+            
+            # 3. Guardar highlights (batch)
+            if highlights_for_db:
+                insert_highlights(highlights_for_db)
+                print(f"[process-pdfs] ✓ {len(highlights_for_db)} highlights guardados en Supabase")
+        except Exception as e:
+            print(f"[process-pdfs] ⚠️  Error guardando en Supabase: {e}")
+            # No falla el proceso si Supabase falla
+        # ========== FIN SUPABASE ==========
+        
+        excel_public_path = "/generated/resumen_highlights.xlsx" if os.path.isfile(GENERATED_EXCEL_PATH) else None
+        json_public_path = "/generated/highlights.json" if os.path.isfile(GENERATED_JSON_PATH) else None
+        
+        # Devolver el primer pdf_hash si existe
+        first_pdf_hash = pdf_hashes[0]["hash"] if pdf_hashes else None
+        
         return {
-            "terms": deduped,
-            "count": len(deduped),
-            "highlights": highlights,
+            "message": "PDFs procesados exitosamente" if highlights else "No se encontraron highlights en los PDFs.",
+            "pdfs_processed": len(files),
+            "highlights_extracted": highlights_count,
+            "unique_colors": len(colors),
             "colors": colors,
-            "colors_count": len(colors),
-            "highlights_count": highlights_count,
-            "files_processed": len(files),
-            "pdf_hashes": pdf_hashes,  # ✅ NUEVO CAMPO
-            "message": "OK" if highlights else "No se encontraron highlights en los PDFs."
+            "excel_path": excel_public_path,
+            "json_path": json_public_path,
+            "pdf_hash": first_pdf_hash,
+            "pdf_hashes": pdf_hashes
         }
     except asyncio.CancelledError as exc:  # pragma: no cover - runtime cancel
         raise http_error(499, "REQUEST_CANCELLED", "Procesamiento cancelado por el cliente.") from exc
@@ -1191,6 +1394,35 @@ async def process_pdfs(background_tasks: BackgroundTasks, files: List[UploadFile
         raise
     except Exception as exc:  # pragma: no cover - just in case
         raise http_error(500, "PROCESSING_ERROR", f"Error al procesar PDFs: {exc}") from exc
+
+
+@app.patch(
+    "/api/highlights/{highlight_id}/color-label",
+    tags=["Highlights"],
+    summary="Actualizar color_label de un highlight",
+    description="Permite al usuario definir un label personalizado para el highlight"
+)
+async def update_highlight_color_label(
+    highlight_id: str,
+    color_label: str = Body(..., embed=True)
+):
+    """Update color_label for a specific highlight"""
+    from repositories.supabase_repository import update_highlight_color_label as update_label
+    
+    try:
+        result = update_label(highlight_id, color_label)
+        if not result:
+            raise http_error(404, "NOT_FOUND", f"Highlight {highlight_id} not found")
+        
+        return {
+            "message": "Color label updated successfully",
+            "highlight_id": highlight_id,
+            "color_label": color_label
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise http_error(500, "UPDATE_ERROR", f"Error updating color label: {exc}") from exc
 
 
 class GroupHighlightsPayload(BaseModel):
@@ -1320,19 +1552,14 @@ def normalize_highlight_for_api(h: Dict[str, Any]) -> Dict[str, Any]:
         "position_confidence": h.get("position_confidence"),
         "is_paragraph_start": h.get("is_paragraph_start", False),
         "paragraph": h.get("paragraph"),
-        "upload_date": h.get("upload_date")
+        "upload_date": h.get("upload_date"),
+        "pdf_hash": h.get("pdf_hash")
     }
 
 
-@app.post("/api/highlights")
-async def create_highlight(payload: Request):
-    try:
-        body = await payload.json()
-        data = CreateHighlightPayload(**body)
-    except ValidationError as exc:
-        raise http_error(400, "INVALID_INPUT", exc.errors().__str__())
-    except Exception:
-        raise http_error(400, "INVALID_INPUT", "Cuerpo JSON inválido.")
+@app.post("/api/highlights", response_model=HighlightResponse)
+async def create_highlight(payload: CreateHighlightRequest):
+    data = payload
 
     highlighted_text = data.highlighted_text.strip()
     embedded_text = data.embedded_text.strip()
@@ -1415,8 +1642,57 @@ async def create_highlight(payload: Request):
     return highlight_entry
 
 
-@app.get("/api/highlights")
-async def list_highlights(pdf_hash: Optional[str] = None, allow_cached: bool = False):
+@app.get(
+    "/api/highlights",
+    tags=["Highlights"],
+    summary="Listar todos los highlights",
+    description="""
+    Obtiene la lista completa de highlights extraídos de los PDFs procesados.
+    
+    ### Filtros disponibles:
+    - **pdf_hash**: Filtra por documento específico
+    - **allow_cached**: Permite usar datos en caché
+    
+    ### Respuesta:
+    Lista de highlights con:
+    - Texto resaltado y contexto
+    - Color y color_hex
+    - Información de posición (página, línea)
+    - Metadatos del PDF
+    
+    ### Casos de uso:
+    1. Overview de todos los highlights: `GET /api/highlights`
+    2. Highlights de un PDF: `GET /api/highlights?pdf_hash=abc123`
+    3. Con datos en caché: `GET /api/highlights?allow_cached=true`
+    """,
+    response_model=List[HighlightResponse],
+    responses={
+        200: {
+            "description": "Lista de highlights",
+            "content": {
+                "application/json": {
+                    "example": [
+                        {
+                            "id": "550e8400-e29b-41d4-a716-446655440000",
+                            "highlighted_text": "Design justice",
+                            "embedded_text": "justice: Design justice is a field of theory",
+                            "color": "interesante",
+                            "color_hex": "#FFD400",
+                            "source": "Design_Justice.pdf",
+                            "page": 5,
+                            "line_start": 120
+                        }
+                    ]
+                }
+            }
+        },
+        404: {"description": "No hay datos disponibles", "model": ErrorResponse}
+    }
+)
+async def list_highlights(
+    pdf_hash: Optional[str] = None,
+    allow_cached: bool = False
+):
     """
     Devuelve todos los highlights normalizados para pintar las cards.
     
@@ -1450,7 +1726,10 @@ async def list_highlights(pdf_hash: Optional[str] = None, allow_cached: bool = F
     # Fuente de verdad: highlights.json
     highlights = None
     if os.path.isfile(GENERATED_JSON_PATH):
-        highlights = try_load_highlights_json(GENERATED_JSON_PATH, "source")
+        raw_json_highlights = try_load_highlights_json(GENERATED_JSON_PATH, "source")
+        if raw_json_highlights is not None:
+            # IMPORTANTE: Normalizar también los highlights del JSON
+            highlights = [normalize_highlight_for_api(h) for h in raw_json_highlights]
     
     # Fallback: Excel (legacy)
     if highlights is None:
@@ -1531,7 +1810,55 @@ async def list_highlights(pdf_hash: Optional[str] = None, allow_cached: bool = F
     return highlights
 
 
-@app.get("/api/highlights/search")
+@app.get(
+    "/api/highlights/search",
+    tags=["Search"],
+    summary="Búsqueda fuzzy y filtrado de highlights",
+    description="""
+    Búsqueda avanzada de highlights con fuzzy matching y filtros múltiples.
+    
+    ### Parámetros:
+    - **q**: Texto de búsqueda (fuzzy matching con RapidFuzz)
+    - **sources**: Filtrar por PDFs (separados por coma)
+    - **colors**: Filtrar por colores (separados por coma)
+    - **fuzzy_threshold**: Umbral de similitud (0-100, default: 80)
+    - **group_by**: Agrupar por `upload_date`, `source` o `color`
+    - **limit**: Máximo de resultados (default: 100)
+    
+    ### Algoritmo:
+    1. Fuzzy matching con RapidFuzz (ratio + partial_ratio)
+    2. Filtrado por source y color
+    3. Agrupación temporal o por categoría
+    4. Ordenamiento por relevancia
+    
+    ### Ejemplos:
+    - Buscar "design justice": `?q=design justice`
+    - Por color: `?colors=interesante,término clave`
+    - Por PDF: `?sources=Design_Justice.pdf`
+    - Combinado: `?q=bias&colors=buscar&fuzzy_threshold=70`
+    """,
+    responses={
+        200: {
+            "description": "Resultados de búsqueda",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "results": [
+                            {
+                                "id": "550e8400",
+                                "highlighted_text": "design justice",
+                                "score": 95,
+                                "color": "interesante"
+                            }
+                        ],
+                        "total": 15,
+                        "query_time_ms": 12.5
+                    }
+                }
+            }
+        }
+    }
+)
 async def search_highlights(
     q: str = "",
     sources: Optional[str] = None,
@@ -2494,33 +2821,6 @@ async def download_excel():
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         filename="resumen_highlights_trazabilidad.xlsx",
     )
-@app.post("/api/fix-embedding-text")
-async def fix_embedding_text():
-    """
-    Endpoint temporal: Regenera embedding_text para highlights desde metadata.
-    Retorna highlights actualizados para que el frontend los use.
-    """
-    try:
-        # Cargar highlights desde Excel
-        excel_path = os.path.join(GENERATED_DIR, 'resumen_highlights.xlsx')
-        if not os.path.exists(excel_path):
-            raise http_error(404, "EXCEL_NOT_FOUND", "No hay Excel generado")
-        
-        highlights = extract_highlights_from_excel(excel_path)
-        
-        return {
-            "success": True,
-            "message": f"Se regeneraron {len(highlights)} highlights con embedding_text",
-            "highlights": highlights
-        }
-    
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"[fix_embedding_text] Error: {e}")
-        raise http_error(500, "FIX_ERROR", str(e))
-
-
 @app.get('/api/document/{pdf_hash}/full-structure')
 async def get_document_structure(pdf_hash: str):
     """
@@ -2570,4 +2870,489 @@ async def get_document_structure(pdf_hash: str):
         raise HTTPException(
             status_code=500,
             detail=f'Failed to extract document structure: {str(e)}'
+        )
+
+
+# ========== Funciones para contenido completo del PDF ==========
+
+def get_pdf_content_hash(pdf_hash: str) -> str:
+    """
+    Genera hash del contenido del PDF para caché.
+    """
+    return f"{pdf_hash}_content"
+
+
+def get_pdf_cache_path(pdf_hash: str) -> str:
+    """
+    Retorna path del archivo de caché para un PDF.
+    """
+    content_hash = get_pdf_content_hash(pdf_hash)
+    return os.path.join(GENERATED_DIR, f"{content_hash}.json")
+
+
+def check_pdf_cache_exists(pdf_hash: str) -> bool:
+    """
+    Verifica si existe caché para el PDF.
+    """
+    cache_path = get_pdf_cache_path(pdf_hash)
+    return os.path.exists(cache_path)
+
+
+def save_pdf_content_cache(pdf_hash: str, content: Dict[str, Any]) -> None:
+    """
+    Guarda contenido del PDF en caché.
+    """
+    cache_path = get_pdf_cache_path(pdf_hash)
+    os.makedirs(GENERATED_DIR, exist_ok=True)
+    
+    cache_data = {
+        "pdf_hash": pdf_hash,
+        "content": content,
+        "cached_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    save_json_atomic(cache_path, cache_data, ensure_ascii=False, indent=2)
+    print(f"[cache] Contenido PDF guardado: {pdf_hash[:8]}...")
+
+
+def load_pdf_content_cache(pdf_hash: str) -> Optional[Dict[str, Any]]:
+    """
+    Carga contenido del PDF desde caché.
+    Retorna None si no existe o está corrupto.
+    """
+    cache_path = get_pdf_cache_path(pdf_hash)
+    
+    if not os.path.exists(cache_path):
+        return None
+    
+    try:
+        with open(cache_path, 'r', encoding='utf-8') as f:
+            cache_data = json.load(f)
+        
+        # Validar estructura
+        if 'content' not in cache_data:
+            print(f"[cache] WARN: Caché corrupto para {pdf_hash[:8]}...")
+            return None
+        
+        print(f"[cache] Contenido PDF cargado desde caché: {pdf_hash[:8]}...")
+        return cache_data['content']
+        
+    except json.JSONDecodeError as e:
+        print(f"[cache] ERROR: JSON corrupto para {pdf_hash[:8]}: {e}")
+        return None
+    except Exception as e:
+        print(f"[cache] ERROR cargando caché para {pdf_hash[:8]}: {e}")
+        return None
+
+
+def extract_pdf_full_content(pdf_path: str) -> Dict[str, Any]:
+    """
+    Extrae contenido completo del PDF con estructura semántica.
+    
+    Detecta:
+    - Títulos (font size grande)
+    - Subtítulos (font size intermedio)
+    - Párrafos normales
+    - Listas/bullets
+    - Páginas
+    
+    Returns:
+        {
+            "pages": [
+                {
+                    "page_number": 1,
+                    "blocks": [
+                        {"type": "title", "text": "...", "level": 1},
+                        {"type": "paragraph", "text": "..."},
+                        {"type": "list_item", "text": "..."}
+                    ]
+                },
+                ...
+            ],
+            "total_pages": N
+        }
+    """
+    try:
+        import fitz  # PyMuPDF
+        
+        doc = fitz.open(pdf_path)
+        pages = []
+        
+        # Calcular tamaño de fuente promedio del documento para detectar títulos
+        all_sizes = []
+        for page_num in range(len(doc)):
+            page = doc[page_num]
+            page_dict = page.get_text("dict")
+            for block in page_dict.get("blocks", []):
+                if block.get("type") != 0:  # Solo text blocks
+                    continue
+                for line in block.get("lines", []):
+                    for span in line.get("spans", []):
+                        size = span.get("size", 0)
+                        if size > 0:
+                            all_sizes.append(size)
+        
+        # Calcular umbrales
+        if all_sizes:
+            avg_size = sum(all_sizes) / len(all_sizes)
+            title_threshold = avg_size * 1.3  # 30% más grande = título
+            subtitle_threshold = avg_size * 1.15  # 15% más grande = subtítulo
+        else:
+            avg_size = 12
+            title_threshold = 15
+            subtitle_threshold = 13
+        
+        # Calcular interlineado promedio del documento para fusión dinámica
+        all_vertical_distances = []
+        for page_num in range(len(doc)):
+            page = doc[page_num]
+            page_dict = page.get_text("dict")
+            page_blocks = []
+            
+            for block in page_dict.get("blocks", []):
+                if block.get("type") == 0:  # Solo text blocks
+                    bbox = block.get("bbox", [0, 0, 0, 0])
+                    if bbox[3] > 0:  # Tiene altura válida
+                        page_blocks.append(bbox)
+            
+            # Calcular distancias entre bloques consecutivos
+            for i in range(len(page_blocks) - 1):
+                distance = page_blocks[i + 1][1] - page_blocks[i][3]  # y0_next - y1_current
+                if 0 < distance < 100:  # Filtrar outliers
+                    all_vertical_distances.append(distance)
+        
+        # Calcular mediana del interlineado
+        if all_vertical_distances:
+            all_vertical_distances.sort()
+            median_idx = len(all_vertical_distances) // 2
+            median_spacing = all_vertical_distances[median_idx]
+            
+            # Definir thresholds dinámicos basados en interlineado
+            threshold_merge_always = median_spacing * 0.8  # Fusionar siempre
+            threshold_merge_conditional = median_spacing * 2.0  # Fusionar si cumple condiciones (aumentado de 1.2x)
+            threshold_never_merge = median_spacing * 3.0  # Nunca fusionar (aumentado de 1.8x)
+            
+            print(f"[PDF] Interlineado mediano: {median_spacing:.1f}pt")
+            print(f"[PDF] Thresholds: always<{threshold_merge_always:.1f}, conditional<{threshold_merge_conditional:.1f}, never>{threshold_never_merge:.1f}")
+        else:
+            # Fallback a valores fijos
+            threshold_merge_always = 10
+            threshold_merge_conditional = 20
+            threshold_never_merge = 30
+        
+        # Procesar cada página
+        for page_num in range(len(doc)):
+            page = doc[page_num]
+            page_dict = page.get_text("dict")
+            blocks = []
+            
+            for block in page_dict.get("blocks", []):
+                if block.get("type") != 0:  # Solo text blocks
+                    continue
+                
+                # Extraer texto y metadata del block
+                block_lines = []
+                max_size = 0
+                is_bold = False
+                block_bbox = block.get("bbox", [0, 0, 0, 0])  # (x0, y0, x1, y1)
+                
+                for line in block.get("lines", []):
+                    line_text = ""
+                    for span in line.get("spans", []):
+                        text = span.get("text", "").strip()
+                        if text:
+                            line_text += text + " "
+                            size = span.get("size", 0)
+                            if size > max_size:
+                                max_size = size
+                            # Detectar bold (flag 16)
+                            flags = span.get("flags", 0)
+                            if flags & 16:
+                                is_bold = True
+                    
+                    if line_text.strip():
+                        block_lines.append(line_text.strip())
+                
+                if not block_lines:
+                    continue
+                
+                # Unir líneas del block
+                full_text = " ".join(block_lines)
+                
+                # Detectar tipo de block
+                block_type = "paragraph"
+                level = None
+                
+                # Detectar bullets/listas
+                if full_text.startswith(("•", "-", "*", "◦", "▪", "○")) or \
+                   (len(full_text) > 2 and full_text[0].isdigit() and full_text[1] in ".):"):
+                    block_type = "list_item"
+                # Detectar títulos por tamaño de fuente
+                elif max_size >= title_threshold:
+                    block_type = "title"
+                    level = 1
+                elif max_size >= subtitle_threshold:
+                    block_type = "subtitle"
+                    level = 2
+                # Párrafos cortos en negrita también pueden ser subtítulos
+                elif is_bold and len(full_text) < 100:
+                    block_type = "subtitle"
+                    level = 2
+                
+                block_data = {
+                    "type": block_type,
+                    "text": full_text,
+                    "_bbox": block_bbox,  # Temporal para fusión
+                    "_size": max_size  # Temporal para fusión
+                }
+                
+                if level is not None:
+                    block_data["level"] = level
+                
+                blocks.append(block_data)
+            
+            # Fusionar bloques consecutivos del mismo tipo que están cerca verticalmente
+            merged_blocks = []
+            i = 0
+            
+            while i < len(blocks):
+                current = blocks[i]
+                
+                # Intentar fusionar con todos los bloques siguientes que cumplan condiciones
+                while i < len(blocks) - 1:
+                    next_block = blocks[i + 1]
+                    
+                    # Verificar condiciones para fusionar
+                    current_bbox = current.get("_bbox", [0, 0, 0, 0])
+                    next_bbox = next_block.get("_bbox", [0, 0, 0, 0])
+                    
+                    vertical_distance = next_bbox[1] - current_bbox[3]
+                    
+                    current_size = current.get("_size", 0)
+                    next_size = next_block.get("_size", 0)
+                    size_diff = abs(current_size - next_size) / max(current_size, 1)
+                    
+                    current_text = current["text"].rstrip()
+                    ends_with_punctuation = current_text and current_text[-1] in '.!?'
+                    
+                    # Detectar si el bloque actual es un título numerado de sección
+                    # Formato: "número palabra_capitalizada" (ej: "7 Towards", "12 References")
+                    import re
+                    is_section_heading = bool(re.match(r'^\d+\s+[A-Z][a-zA-Z]+', current_text))
+                    
+                    # Detectar si es una lista numerada simple (ej: "1. ", "2) ")
+                    is_numbered_list = bool(re.match(r'^\d+[\.)]\s+', current_text)) and not is_section_heading
+                    
+                    # Regla de fusión simplificada (como funcionaba antes):
+                    should_merge = False
+                    
+                    if current["type"] == next_block["type"] and size_diff < 0.1:
+                        # Listas numeradas: fusionar si mismo estilo y no muy lejos
+                        if is_numbered_list:
+                            should_merge = vertical_distance < threshold_never_merge
+                        # Resto: fusionar si NO termina en punto O distancia muy pequeña
+                        else:
+                            should_merge = not ends_with_punctuation or vertical_distance < threshold_merge_conditional
+                    
+                    if should_merge:
+                        # Fusionar textos
+                        current["text"] = current["text"] + " " + next_block["text"]
+                        # Actualizar bbox al combinado
+                        current["_bbox"] = [
+                            min(current_bbox[0], next_bbox[0]),
+                            current_bbox[1],
+                            max(current_bbox[2], next_bbox[2]),
+                            next_bbox[3]
+                        ]
+                        # Eliminar el siguiente bloque de la lista
+                        blocks.pop(i + 1)
+                    else:
+                        # No se puede fusionar más, salir del bucle interno
+                        break
+                
+                # Limpiar campos temporales antes de añadir
+                clean_block = {
+                    "type": current["type"],
+                    "text": current["text"]
+                }
+                if "level" in current:
+                    clean_block["level"] = current["level"]
+                
+                merged_blocks.append(clean_block)
+                i += 1
+            
+            pages.append({
+                "page_number": page_num + 1,  # 1-indexed
+                "blocks": merged_blocks
+            })
+        
+        doc.close()
+        
+        return {
+            "pages": pages,
+            "total_pages": len(pages)
+        }
+        
+    except Exception as e:
+        raise http_error(500, "PDF_EXTRACT_ERROR", f"Error extrayendo contenido: {e}")
+
+
+@app.get(
+    '/api/source/{source_hash}',
+    tags=["PDF Content"],
+    summary="Obtener contenido completo del source",
+    description="""
+    Obtiene el contenido completo del source (PDF) por hash.
+    
+    ### Flujo:
+    1. Verifica caché en `/generated/{hash}_content.json`
+    2. Si existe caché → retorna desde caché
+    3. Si no existe → busca PDF en `temp_pdfs/` por hash
+    4. Extrae contenido (texto plano por página)
+    5. Guarda en caché
+    6. Retorna contenido
+    
+    ### Parámetros:
+    - **source_hash**: MD5 hash del PDF (se asigna al procesar PDFs)
+    
+    ### Response:
+    Retorna texto plano del PDF organizado por páginas.
+    """,
+    responses={
+        200: {
+            "description": "Contenido del PDF extraído exitosamente",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "source_hash": "a7f3e2b9c4d1f8e3",
+                        "content": {
+                            "pages": [
+                                {
+                                    "page_number": 1,
+                                    "blocks": [
+                                        {
+                                            "type": "title",
+                                            "text": "Introduction",
+                                            "level": 1
+                                        },
+                                        {
+                                            "type": "paragraph",
+                                            "text": "This document presents the main findings of our research."
+                                        },
+                                        {
+                                            "type": "subtitle",
+                                            "text": "Background",
+                                            "level": 2
+                                        },
+                                        {
+                                            "type": "list_item",
+                                            "text": "• First key point about methodology"
+                                        }
+                                    ]
+                                },
+                                {
+                                    "page_number": 2,
+                                    "blocks": [
+                                        {
+                                            "type": "title",
+                                            "text": "Chapter 1: Methodology",
+                                            "level": 1
+                                        },
+                                        {
+                                            "type": "paragraph",
+                                            "text": "The field of artificial intelligence has grown rapidly."
+                                        }
+                                    ]
+                                }
+                            ],
+                            "total_pages": 2
+                        },
+                        "cached": True
+                    }
+                }
+            }
+        },
+        404: {
+            "description": "PDF no encontrado",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "detail": {
+                            "error": {
+                                "code": "PDF_NOT_FOUND",
+                                "message": "PDF no encontrado para hash: a7f3e2b9c4d1f8e3"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        500: {
+            "description": "Error extrayendo contenido",
+            "model": ErrorResponse
+        }
+    }
+)
+async def get_source_content(source_hash: str):
+    try:
+        import sys
+        from pathlib import Path
+        
+        # Añadir scripts/ al path para importar
+        scripts_dir = Path(__file__).parent / 'scripts'
+        if str(scripts_dir) not in sys.path:
+            sys.path.insert(0, str(scripts_dir))
+        
+        from extraer_subrayados import get_pdf_hash
+        
+        # 1. Verificar caché
+        cached_content = load_pdf_content_cache(source_hash)
+        if cached_content is not None:
+            return {
+                "source_hash": source_hash,
+                "content": cached_content,
+                "cached": True
+            }
+        
+        # 2. Buscar PDF en temp_pdfs/
+        temp_dir = 'temp_pdfs'
+        pdf_path = None
+        
+        if os.path.exists(temp_dir):
+            for filename in os.listdir(temp_dir):
+                filepath = os.path.join(temp_dir, filename)
+                if os.path.isfile(filepath):
+                    file_hash = get_pdf_hash(filepath)
+                    if file_hash == source_hash:
+                        pdf_path = filepath
+                        break
+        
+        if not pdf_path:
+            raise http_error(
+                404, 
+                "PDF_NOT_FOUND",
+                f'PDF no encontrado para hash: {source_hash}'
+            )
+        
+        # 3. Extraer contenido
+        content = extract_pdf_full_content(pdf_path)
+        
+        # 4. Guardar en caché
+        save_pdf_content_cache(source_hash, content)
+        
+        # 5. Retornar
+        return {
+            "source_hash": source_hash,
+            "content": content,
+            "cached": False
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f'[ERROR] Failed to get PDF content: {e}')
+        raise http_error(
+            500,
+            "PDF_CONTENT_ERROR",
+            f'Error obteniendo contenido del PDF: {str(e)}'
         )

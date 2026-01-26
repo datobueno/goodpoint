@@ -224,7 +224,7 @@ export const SearchResultItem = ({
       <div className="relative">
         <p
           className="font-normal text-[16px] leading-[21px] text-black"
-          style={{ fontFamily: "Playfair Display" }}
+          style={{ fontFamily: "\"Playfair Display\", serif" }}
         >
           {/* BEFORE - gris, sin highlight */}
           {before && (

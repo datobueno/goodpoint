@@ -15,7 +15,6 @@ type ClusterHeaderProps = {
 export const ClusterHeader: React.FC<ClusterHeaderProps> = ({
   name,
   count,
-  isActive = false,
   isExpanded = false,
   onToggle,
   className
@@ -27,20 +26,21 @@ export const ClusterHeader: React.FC<ClusterHeaderProps> = ({
       type="button"
       onClick={onToggle}
       className={cn(
-        "flex h-[24px] w-full items-center justify-end gap-[8px] text-left transition",
-        isExpanded && "px-[16px]",
-        isActive && "opacity-80",
+        "flex h-[24px] w-full items-center justify-end gap-[8px] text-left",
         className
       )}
     >
       <span
-        className="flex flex-1 items-center justify-between gap-[10px] text-[12px] font-medium leading-[16px] text-black"
+        className="flex flex-1 items-center gap-[10px] text-[12px] font-medium leading-[16px] text-black"
         style={{ fontFamily: "IBM Plex Sans" }}
       >
-        <span className={cn("min-w-0 truncate", isPlaceholder && "text-[#919191]")}>
+        <span className={cn("flex-1 min-w-0 truncate", isPlaceholder && "text-[#919191]")}>
           {displayName}
         </span>
-        <span className="shrink-0 text-right">{count} highlights</span>
+        <span className="flex flex-1 items-center justify-end gap-[2px] text-right">
+          <span className="min-w-0">{count}</span>
+          <span className="shrink-0">highlights</span>
+        </span>
       </span>
       {isExpanded ? (
         <ChevronsDownUp className="h-[24px] w-[24px] text-black" aria-hidden="true" />

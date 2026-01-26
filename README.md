@@ -13,8 +13,8 @@ SPA en React + TypeScript (Vite + Tailwind/shadcn) que importa CSV/Excel (todas 
 - `python3 -m venv .venv && source .venv/bin/activate`
 - `pip install -r requirements.txt`
 - `python3 -m uvicorn app:app --reload`
-- Endpoint: `POST /api/analyze-colors` (multipart, máx 10 PDFs, máx 25 MB c/u). Ejecuta `extraer_subrayados.py`, lee `resumen_highlights.xlsx` y devuelve colores detectados (columna `Color`): `{"colors":[{"hex":"#00FF00","rgb":[0,255,0],"count":12,"defaultName":"Término clave"}],"meta":{"filesProcessed":n,"annotationsScanned":m}}`
-- Endpoint: `POST /api/process-pdfs` (multipart, máx 10 PDFs, máx 25 MB c/u). Ejecuta `extraer_subrayados.py` sobre los PDFs, lee el Excel generado (`resumen_highlights.xlsx`) y devuelve los textos con color “Término clave”. Respuesta: `{"terms":[...],"count":n,"files_processed":m,"message":...}`
+- Endpoint: `POST /api/analyze-colors` (multipart, máx 10 PDFs, máx 25 MB c/u). Ejecuta `scripts/extraer_subrayados.py`, lee `resumen_highlights.xlsx` y devuelve colores detectados (columna `Color`): `{"colors":[{"hex":"#00FF00","rgb":[0,255,0],"count":12,"defaultName":"Término clave"}],"meta":{"filesProcessed":n,"annotationsScanned":m}}`
+- Endpoint: `POST /api/process-pdfs` (multipart, máx 10 PDFs, máx 25 MB c/u). Ejecuta `scripts/extraer_subrayados.py` sobre los PDFs, lee el Excel generado (`resumen_highlights.xlsx`) y devuelve los textos con color “Término clave”. Respuesta: `{"terms":[...],"count":n,"files_processed":m,"message":...}`
 - Frontend llama a `VITE_API_BASE` (por defecto `http://localhost:8000`). Si cambias el puerto, exporta `VITE_API_BASE` antes de `npm run dev`.
 - Ejemplo curl:
   ```bash
@@ -64,7 +64,7 @@ Página estática para curar slides de “key terms” extraídos desde `highlig
 
 ## Actualizar “key terms”
 - Edita `src/data/keyTerms.js` con la lista deseada.
-- Si regeneras `highlights.xlsx` (vía `extraer_subrayados.py`), copia la nueva lista en ese archivo de datos.
+- Si regeneras `highlights.xlsx` (vía `scripts/extraer_subrayados.py`), copia la nueva lista en ese archivo de datos.
 
 ## Colaboración
 - Mantén IDs en `index.html` (ej. `slide-list`, `preview-term`) para que `main.js` siga enlazando.

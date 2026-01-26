@@ -41,6 +41,7 @@ export const SourceHighlightList: React.FC<SourceHighlightListProps> = ({
           highlight={highlight}
           variant="default"
           isActive={selectedHighlightIds.includes(highlight.id) || highlight.id === activeHighlightId}
+          isSelected={selectedHighlightIds.includes(highlight.id)}
           onSelect={onSelectHighlight ? () => onSelectHighlight(highlight.id) : undefined}
           onToggleSelect={
             onToggleSelectHighlight

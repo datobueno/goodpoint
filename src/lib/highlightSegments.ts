@@ -2,45 +2,106 @@ import type { CSSProperties } from "react";
 
 export type HighlightSegment = { type: "text" | "highlight"; content: string };
 
-export const normalizeForMatch = (value: string) => {
-  let result = "";
-  let pendingSpace = false;
-  for (let i = 0; i < value.length; i += 1) {
-    const ch = value[i];
-    if (/\s/.test(ch)) {
-      if (pendingSpace) continue;
-      result += " ";
-      pendingSpace = true;
-      continue;
-    }
-    pendingSpace = false;
-    result += ch.toLowerCase();
+const isWhitespace = (value: string) => /\s/.test(value);
+const isHyphenationChar = (value: string) =>
+  value === "-" || value === "‐" || value === "‑";
+const isSkippableChar = (value: string) =>
+  value === "\u00ad" || value === "\u200b" || value === "\ufeff";
+
+const normalizeChar = (value: string) => {
+  let normalized = value;
+  if (normalized === "–") normalized = "—";
+  if (normalized === "’" || normalized === "‘" || normalized === "`") {
+    normalized = "'";
   }
-  return result;
+  return normalized.toLowerCase();
 };
 
-export const buildNormalizedIndexMap = (value: string) => {
+const shouldInsertSpace = (
+  prevChar: string,
+  nextChar: string,
+  hasOutput: boolean
+) => {
+  if (!hasOutput) return false;
+  if (prevChar === "(") return false;
+  if (prevChar === "—") return false;
+  if (nextChar === "—") return false;
+  if (nextChar === ")" || nextChar === "." || nextChar === "," || nextChar === ";" || nextChar === ":" || nextChar === "!" || nextChar === "?") {
+    return false;
+  }
+  return true;
+};
+
+const normalizeWithIndexMap = (value: string, withIndexMap: boolean) => {
   let normalized = "";
   const indexMap: number[] = [];
   let pendingSpace = false;
-  for (let i = 0; i < value.length; i += 1) {
+  let pendingSpaceIndex = -1;
+  let prevOutputChar = "";
+
+  let i = 0;
+  while (i < value.length) {
     const ch = value[i];
-    if (/\s/.test(ch)) {
-      if (pendingSpace) continue;
-      normalized += " ";
-      indexMap.push(i);
-      pendingSpace = true;
+
+    if (isHyphenationChar(ch)) {
+      let j = i + 1;
+      let sawNewline = false;
+      while (j < value.length && isWhitespace(value[j])) {
+        if (value[j] === "\n" || value[j] === "\r") {
+          sawNewline = true;
+        }
+        j += 1;
+      }
+      if (sawNewline) {
+        pendingSpace = false;
+        pendingSpaceIndex = -1;
+        i = j;
+        continue;
+      }
+    }
+
+    if (isSkippableChar(ch)) {
+      i += 1;
       continue;
     }
-    pendingSpace = false;
-    const lower = ch.toLowerCase();
-    normalized += lower;
-    for (let j = 0; j < lower.length; j += 1) {
-      indexMap.push(i);
+
+    if (isWhitespace(ch)) {
+      if (!pendingSpace) {
+        pendingSpace = true;
+        pendingSpaceIndex = i;
+      }
+      i += 1;
+      continue;
     }
+
+    const normalizedChar = normalizeChar(ch);
+    const nextChar = normalizedChar[0] ?? "";
+
+    if (pendingSpace && shouldInsertSpace(prevOutputChar, nextChar, normalized.length > 0)) {
+      normalized += " ";
+      if (withIndexMap) indexMap.push(pendingSpaceIndex);
+    }
+
+    for (let j = 0; j < normalizedChar.length; j += 1) {
+      const outChar = normalizedChar[j];
+      normalized += outChar;
+      if (withIndexMap) indexMap.push(i);
+      prevOutputChar = outChar;
+    }
+
+    pendingSpace = false;
+    pendingSpaceIndex = -1;
+    i += 1;
   }
-  return { normalized, indexMap };
+
+  return withIndexMap ? { normalized, indexMap } : { normalized };
 };
+
+export const normalizeForMatch = (value: string) =>
+  normalizeWithIndexMap(value, false).normalized;
+
+export const buildNormalizedIndexMap = (value: string) =>
+  normalizeWithIndexMap(value, true);
 
 export const findMatchInNormalized = (
   normalizedText: string,
@@ -79,34 +140,15 @@ export const buildHighlightStyle = (color: string): CSSProperties => ({
   WebkitBoxDecorationBreak: "clone"
 });
 
-const toRgba = (color: string, alpha: number) => {
-  if (!color) return color;
-  const trimmed = color.trim();
-  if (trimmed.startsWith("rgb") || trimmed.startsWith("hsl")) return trimmed;
-  const hex = trimmed.startsWith("#") ? trimmed.slice(1) : trimmed;
-  if (hex.length !== 3 && hex.length !== 6) return color;
-  const normalized =
-    hex.length === 3
-      ? hex
-          .split("")
-          .map((char) => char + char)
-          .join("")
-      : hex;
-  const red = parseInt(normalized.slice(0, 2), 16);
-  const green = parseInt(normalized.slice(2, 4), 16);
-  const blue = parseInt(normalized.slice(4, 6), 16);
-  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
-};
-
 export const buildUnderlineHighlightStyle = (
   color: string,
-  thickness = 28
+  thickness = 16
 ): CSSProperties => ({
-  textDecorationLine: "underline",
-  textDecorationColor: toRgba(color, 0.5),
-  textDecorationThickness: `${thickness}px`,
-  textDecorationSkipInk: "none",
-  textUnderlineOffset: `-${thickness - 8}px` // Bajado 4px más (de -24px a -20px)
+  backgroundImage: `linear-gradient(transparent calc(100% - ${thickness}px), ${color} 0)`,
+  backgroundRepeat: "no-repeat",
+  backgroundSize: "100% 100%",
+  WebkitBoxDecorationBreak: "clone",
+  boxDecorationBreak: "clone"
 });
 
 export const buildHighlightSegments = (

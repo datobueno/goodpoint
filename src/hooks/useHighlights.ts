@@ -19,6 +19,9 @@ export type HighlightItem = {
   isParagraphStart?: boolean;
   paragraph?: number;
   highlight_parts?: string[];
+  clusterId?: string;
+  clusterName?: string;
+  clusterColor?: string;
 };
 
 type ApiHighlight = {
@@ -38,6 +41,9 @@ type ApiHighlight = {
   is_paragraph_start?: boolean;
   paragraph?: number;
   highlight_parts?: string[];
+  cluster_id?: string;
+  cluster_name?: string;
+  cluster_color?: string;
   text?: string;
   colorHex?: string;
   lineStart?: number | null;
@@ -45,6 +51,9 @@ type ApiHighlight = {
   positionConfidence?: HighlightItem["positionConfidence"];
   embeddedText?: string;
   isParagraphStart?: boolean;
+  clusterId?: string;
+  clusterName?: string;
+  clusterColor?: string;
 };
 
 const normalizeHighlight = (item: ApiHighlight): HighlightItem => {
@@ -57,6 +66,9 @@ const normalizeHighlight = (item: ApiHighlight): HighlightItem => {
   const lineEnd = typeof item.line_end === "number" ? item.line_end : item.lineEnd ?? null;
   const positionConfidence = item.position_confidence ?? item.positionConfidence;
   const page = typeof item.page === "number" ? item.page : undefined;
+  const clusterId = (item.cluster_id ?? item.clusterId ?? "").toString().trim();
+  const clusterName = (item.cluster_name ?? item.clusterName ?? "").toString().trim();
+  const clusterColor = (item.cluster_color ?? item.clusterColor ?? "").toString().trim();
 
   return {
     id: item.id,
@@ -72,7 +84,10 @@ const normalizeHighlight = (item: ApiHighlight): HighlightItem => {
     embedding_text: embeddingText || undefined,
     isParagraphStart: item.is_paragraph_start ?? item.isParagraphStart,
     paragraph: item.paragraph,
-    highlight_parts: item.highlight_parts
+    highlight_parts: item.highlight_parts,
+    clusterId: clusterId || undefined,
+    clusterName: clusterName || undefined,
+    clusterColor: clusterColor || undefined
   };
 };
 

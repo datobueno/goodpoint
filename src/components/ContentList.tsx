@@ -1,460 +1,631 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { cn } from "../lib/utils";
+import type { HighlightCluster as HighlightClusterType, Slide } from "../types";
+import { HighlightItem } from "./HighlightItem";
+import { HighlightCluster } from "./HighlightCluster";
 
 type ContentListVariant = "default" | "drag" | "clusterActive";
 
-type ContentListProps = React.HTMLAttributes<HTMLDivElement> & {
+type ContentItem =
+  | { id: string; type: "highlight"; highlight: Slide }
+  | { id: string; type: "cluster"; cluster: HighlightClusterType; highlights: Slide[] };
+
+type ContentListProps = {
   variant?: ContentListVariant;
+  className?: string;
   children?: React.ReactNode;
+  fullWidth?: boolean;
   slotCount?: number;
   showDragPreview?: boolean;
-  activeIndex?: number | null;
-  defaultActiveIndex?: number | null;
-  hoveredIndex?: number | null;
-  onActiveIndexChange?: (index: number | null) => void;
-  onHoverIndexChange?: (index: number | null) => void;
+  slotLabel?: string;
+  activeIndex?: number;
+  enableClustering?: boolean;
+  enableDragReorder?: boolean;
   enableKeyboardNavigation?: boolean;
   scrollOffset?: number;
-  slotLabel?: string;
-  
-  // Drag & Drop con reordenamiento
-  enableDragReorder?: boolean; // Habilitar drag & drop con reordenamiento automático
-  onReorder?: (newOrder: React.ReactNode[]) => void; // Callback cuando se reordena
-  dragDropGapHeight?: number; // Altura de los gaps entre items (default: 10px)
-  dragGapAnimationDuration?: number; // Duración animación gap (default: 180ms)
+  dragDropGapHeight?: number;
+  dragGapAnimationDuration?: number;
+  clusters?: HighlightClusterType[];
+  highlights?: Slide[];
+  activeHighlightId?: string | null;
+  selectedHighlightIds?: string[];
+  onSelectHighlight?: (highlightId: string) => void;
+  onToggleSelectHighlight?: (highlightId: string) => void;
+  onAssignHighlight?: (clusterId: string, highlightIds: string[]) => void;
+  onRemoveHighlight?: (clusterId: string, highlightIds: string[]) => void;
+  onCreateClusterWithHighlights?: (highlightIds: string[], anchorHighlightId?: string) => void;
+  onReorder?: (newOrder: React.ReactNode[]) => void;
+  onRegisterHighlightRef?: (highlightId: string, node: HTMLDivElement | null) => void;
 };
 
-type SlotProps = {
-  label: string;
+type SortableItemProps = {
+  id: string;
   className?: string;
-  style?: React.CSSProperties;
+  children: React.ReactNode;
 };
 
-const Slot: React.FC<SlotProps> = ({ label, className, style }) => (
-  <div
-    className={cn(
-      "flex h-[234px] w-full items-center justify-center rounded-[4px] bg-[#eaeaea]",
-      className
-    )}
-    style={style}
-  >
-    <span
-      className="text-[12px] font-medium leading-[16px] text-black"
-      style={{ fontFamily: "IBM Plex Sans" }}
+const SortableItem: React.FC<SortableItemProps> = ({ id, className, children }) => {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id });
+  const style = isDragging
+    ? {
+        transform: CSS.Transform.toString(transform),
+        transition
+      }
+    : undefined;
+
+  const inertProps = isDragging
+    ? ({ inert: "" } as React.HTMLAttributes<HTMLDivElement>)
+    : {};
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={cn(
+        "touch-manipulation hover:bg-black/[0.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/20 focus-visible:ring-offset-2 focus-visible:ring-offset-white",
+        isDragging && "opacity-60 select-none",
+        className
+      )}
+      {...inertProps}
+      {...attributes}
+      {...listeners}
     >
-      {label}
-    </span>
-  </div>
-);
+      {children}
+    </div>
+  );
+};
 
 export const ContentList: React.FC<ContentListProps> = ({
   variant = "default",
+  className,
   children,
+  fullWidth = false,
   slotCount = 3,
   showDragPreview = false,
-  activeIndex,
-  defaultActiveIndex = null,
-  hoveredIndex,
-  onActiveIndexChange,
-  onHoverIndexChange,
-  enableKeyboardNavigation = true,
-  scrollOffset = 128,
   slotLabel = "SLOT",
+  enableClustering = false,
   enableDragReorder = false,
-  onReorder,
   dragDropGapHeight = 10,
   dragGapAnimationDuration = 180,
-  className,
-  ...rest
+  clusters = [],
+  highlights = [],
+  activeHighlightId,
+  selectedHighlightIds = [],
+  onSelectHighlight,
+  onToggleSelectHighlight,
+  onAssignHighlight,
+  onRemoveHighlight,
+  onCreateClusterWithHighlights,
+  onReorder,
+  onRegisterHighlightRef
 }) => {
-  const isDrag = variant === "drag";
-  const isClusterActive = variant === "clusterActive";
-  const shouldShift = true;
-  const slotHeight = 234;
-  const slotGap = 8;
-  const slotPadding = 16;
-  const contentItems = useMemo(() => React.Children.toArray(children), [children]);
-  const itemRefs = useRef(new Map<number, HTMLDivElement>());
-  const animationTimeoutRef = useRef<number | null>(null);
-  const [isAnimating, setIsAnimating] = useState(false);
-  const [internalActiveIndex, setInternalActiveIndex] = useState<number | null>(defaultActiveIndex);
-  const [internalHoverIndex, setInternalHoverIndex] = useState<number | null>(null);
-  
-  // Estados para drag & drop con reordenamiento
-  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
-  const [dropZoneIndex, setDropZoneIndex] = useState<number | null>(null);
-  const [draggingItemHeight, setDraggingItemHeight] = useState<number>(90);
-
-  const resolvedActiveIndex = activeIndex ?? internalActiveIndex;
-  const resolvedHoverIndex = hoveredIndex ?? internalHoverIndex;
-  const itemCount = isDrag ? Math.max(slotCount, 0) : contentItems.length;
-  const hasActive =
-    typeof resolvedActiveIndex === "number" && resolvedActiveIndex >= 0 && resolvedActiveIndex < itemCount;
-  const hasHover =
-    typeof resolvedHoverIndex === "number" && resolvedHoverIndex >= 0 && resolvedHoverIndex < itemCount;
-  const resolveSlotIndex = (index: number | null | undefined) =>
-    typeof index === "number" && index >= 0 && index < itemCount ? index : null;
-  const fallbackDragIndex =
-    showDragPreview && itemCount > 0 ? Math.min(Math.floor(itemCount / 2), itemCount - 1) : null;
-  const dragPreviewIndex = showDragPreview
-    ? resolveSlotIndex(resolvedHoverIndex) ??
-      resolveSlotIndex(resolvedActiveIndex) ??
-      resolveSlotIndex(fallbackDragIndex)
-    : null;
-  const dragPreviewTop =
-    dragPreviewIndex !== null ? slotPadding + dragPreviewIndex * (slotHeight + slotGap) : null;
-
-  const updateActiveIndex = useCallback(
-    (nextIndex: number | null) => {
-      if (activeIndex === undefined) {
-        setInternalActiveIndex(nextIndex);
-      }
-      onActiveIndexChange?.(nextIndex);
-    },
-    [activeIndex, onActiveIndexChange]
+  const clusterById = useMemo(
+    () => new Map(clusters.map((cluster) => [cluster.id, cluster])),
+    [clusters]
   );
 
-  const updateHoverIndex = useCallback(
-    (nextIndex: number | null) => {
-      if (hoveredIndex === undefined) {
-        setInternalHoverIndex(nextIndex);
-      }
-      onHoverIndexChange?.(nextIndex);
-    },
-    [hoveredIndex, onHoverIndexChange]
-  );
-
-  const registerItemRef = useCallback((index: number, node: HTMLDivElement | null) => {
-    if (!node) {
-      itemRefs.current.delete(index);
-      return;
+  const items = useMemo<ContentItem[]>(() => {
+    if (!highlights.length) return [];
+    if (!enableClustering) {
+      return highlights.map((highlight) => ({
+        id: `highlight:${highlight.id}`,
+        type: "highlight",
+        highlight
+      }));
     }
-    itemRefs.current.set(index, node);
-  }, []);
 
-  const navigateToIndex = useCallback(
-    (nextIndex: number) => {
-      if (isAnimating || nextIndex === resolvedActiveIndex) return;
-      if (nextIndex < 0 || nextIndex >= contentItems.length) return;
+    const clusterHighlights = new Map<string, Slide[]>();
+    highlights.forEach((highlight) => {
+      if (!highlight.clusterId) return;
+      const list = clusterHighlights.get(highlight.clusterId) ?? [];
+      list.push(highlight);
+      clusterHighlights.set(highlight.clusterId, list);
+    });
 
-      setIsAnimating(true);
-      updateHoverIndex(null);
-      updateActiveIndex(nextIndex);
+    const seenClusters = new Set<string>();
+    const ordered: ContentItem[] = [];
 
-      const target = itemRefs.current.get(nextIndex);
-      if (target) {
-        const elementTop = target.getBoundingClientRect().top;
-        const offsetPosition = window.pageYOffset + elementTop - scrollOffset;
-        window.scrollTo({ top: offsetPosition, behavior: "smooth" });
-      }
-
-      if (animationTimeoutRef.current !== null) {
-        window.clearTimeout(animationTimeoutRef.current);
-      }
-      animationTimeoutRef.current = window.setTimeout(() => {
-        setIsAnimating(false);
-      }, 100);
-    },
-    [contentItems.length, isAnimating, resolvedActiveIndex, scrollOffset, updateActiveIndex, updateHoverIndex]
-  );
-
-  useEffect(() => {
-    return () => {
-      if (animationTimeoutRef.current !== null) {
-        window.clearTimeout(animationTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (resolvedActiveIndex === null) return;
-    if (resolvedActiveIndex >= itemCount) {
-      updateActiveIndex(null);
-    }
-  }, [itemCount, resolvedActiveIndex, updateActiveIndex]);
-
-  useEffect(() => {
-    if (resolvedHoverIndex === null) return;
-    if (resolvedHoverIndex >= itemCount) {
-      updateHoverIndex(null);
-    }
-  }, [itemCount, resolvedHoverIndex, updateHoverIndex]);
-
-  useEffect(() => {
-    if (!enableKeyboardNavigation || isDrag || contentItems.length === 0) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const isInteractive = !!target?.closest?.(
-        "input, textarea, button, select, a, [role='button'], [role='link']"
-      );
-      if (isInteractive || target?.isContentEditable) return;
-
-      // Navegación con flechas -> mueve hover
-      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-        event.preventDefault();
-        const currentIndex = typeof resolvedHoverIndex === "number" ? resolvedHoverIndex : -1;
-        const nextIndex = event.key === "ArrowDown" ? currentIndex + 1 : currentIndex - 1;
-        
-        if (nextIndex >= 0 && nextIndex < contentItems.length) {
-          updateHoverIndex(nextIndex);
-          
-          // Scroll al item
-          const target = itemRefs.current.get(nextIndex);
-          if (target) {
-            const elementTop = target.getBoundingClientRect().top;
-            const offsetPosition = window.pageYOffset + elementTop - scrollOffset;
-            window.scrollTo({ top: offsetPosition, behavior: "smooth" });
-          }
-        }
+    highlights.forEach((highlight) => {
+      if (highlight.clusterId) {
+        if (seenClusters.has(highlight.clusterId)) return;
+        const cluster =
+          clusterById.get(highlight.clusterId) || ({
+            id: highlight.clusterId,
+            name: highlight.clusterName || "Add name",
+            color: highlight.clusterColor || "#D1D1D1"
+          } as HighlightClusterType);
+        ordered.push({
+          id: `cluster:${cluster.id}`,
+          type: "cluster",
+          cluster,
+          highlights: clusterHighlights.get(highlight.clusterId) ?? []
+        });
+        seenClusters.add(highlight.clusterId);
         return;
       }
+      ordered.push({
+        id: `highlight:${highlight.id}`,
+        type: "highlight",
+        highlight
+      });
+    });
 
-      // Enter -> simula click en el item en hover
-      if (event.key === "Enter" && resolvedHoverIndex !== null) {
-        event.preventDefault();
-        updateActiveIndex(resolvedHoverIndex);
-        
-        // Disparar evento Enter directamente en el child para que ejecute onToggleSelect
-        const wrapper = itemRefs.current.get(resolvedHoverIndex);
-        if (wrapper) {
-          const enterEvent = new KeyboardEvent('keydown', {
-            key: 'Enter',
-            bubbles: true,
-            cancelable: true
-          });
-          wrapper.firstElementChild?.dispatchEvent(enterEvent);
+    return ordered;
+  }, [highlights, enableClustering, clusterById]);
+
+  const [expandedClusters, setExpandedClusters] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!activeHighlightId) return;
+    const activeHighlight = highlights.find((item) => item.id === activeHighlightId);
+    if (!activeHighlight?.clusterId) return;
+    setExpandedClusters((prev) => {
+      if (prev.has(activeHighlight.clusterId!)) return prev;
+      const next = new Set(prev);
+      next.add(activeHighlight.clusterId!);
+      return next;
+    });
+  }, [activeHighlightId, highlights]);
+
+  useEffect(() => {
+    setExpandedClusters((prev) => {
+      if (!prev.size) return prev;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (clusterById.has(id)) {
+          next.add(id);
+        }
+      });
+      return next;
+    });
+  }, [clusterById]);
+
+  const itemIds = useMemo(() => items.map((item) => item.id), [items]);
+  const [orderedIds, setOrderedIds] = useState(itemIds);
+  const prevItemIdsRef = React.useRef<string[]>(itemIds);
+
+  useEffect(() => {
+    const prevItemIds = prevItemIdsRef.current;
+    const orderChanged =
+      prevItemIds.length !== itemIds.length ||
+      prevItemIds.some((id, index) => id !== itemIds[index]);
+    prevItemIdsRef.current = itemIds;
+    setOrderedIds((prev) => {
+      if (orderChanged) {
+        return itemIds;
+      }
+      const kept = prev.filter((id) => itemIds.includes(id));
+      const additions = itemIds.filter((id) => !kept.includes(id));
+      return [...kept, ...additions];
+    });
+  }, [itemIds]);
+
+  const itemsById = useMemo(() => {
+    return new Map(items.map((item) => [item.id, item]));
+  }, [items]);
+
+  const draggableHighlightIds = useMemo(() => {
+    return new Set(
+      items
+        .filter((item) => item.type === "highlight")
+        .map((item) => (item.type === "highlight" ? item.highlight.id : ""))
+        .filter(Boolean)
+    );
+  }, [items]);
+
+  const parseToken = (token: string) => {
+    if (token.startsWith("highlight:")) {
+      return { type: "highlight" as const, id: token.replace("highlight:", "") };
+    }
+    if (token.startsWith("cluster:")) {
+      return { type: "cluster" as const, id: token.replace("cluster:", "") };
+    }
+    return null;
+  };
+
+  const dragStartPointRef = React.useRef<{ x: number; y: number } | null>(null);
+  const dragOffsetRef = React.useRef<{ x: number; y: number } | null>(null);
+  const dragStartRectRef = React.useRef<{ left: number; top: number } | null>(null);
+  const [dropIndicatorIndex, setDropIndicatorIndex] = useState<number | null>(null);
+  const [clusterTargetId, setClusterTargetId] = useState<string | null>(null);
+  const clusterTargetIdRef = React.useRef<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragGapSize, setDragGapSize] = useState<number | null>(null);
+
+  const getClientPoint = (event: Event | null) => {
+    if (!event) return null;
+    if ("touches" in event && event.touches?.length) {
+      return { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    }
+    if ("changedTouches" in event && event.changedTouches?.length) {
+      return { x: event.changedTouches[0].clientX, y: event.changedTouches[0].clientY };
+    }
+    if ("clientX" in event && "clientY" in event) {
+      const pointer = event as MouseEvent;
+      return { x: pointer.clientX, y: pointer.clientY };
+    }
+    return null;
+  };
+
+  const handleDragStart = (event: DragStartEvent) => {
+    const startPoint = getClientPoint(event.activatorEvent);
+    const startRect = event.active.rect.current.initial;
+    if (startPoint) {
+      dragStartPointRef.current = startPoint;
+      if (startRect) {
+        dragOffsetRef.current = {
+          x: startPoint.x - startRect.left,
+          y: startPoint.y - startRect.top
+        };
+        dragStartRectRef.current = { left: startRect.left, top: startRect.top };
+        setDragGapSize(startRect.height);
+      }
+    }
+    setIsDragging(true);
+  };
+
+  const updateDragGapSize = (event: DragStartEvent | DragOverEvent | DragEndEvent) => {
+    const rect =
+      event.active.rect.current.translated ?? event.active.rect.current.initial;
+    if (!rect?.height) return;
+    setDragGapSize((prev) => {
+      if (prev && Math.abs(prev - rect.height) < 1) return prev;
+      return rect.height;
+    });
+  };
+
+  const resetDragPointer = () => {
+    dragStartPointRef.current = null;
+    dragOffsetRef.current = null;
+    dragStartRectRef.current = null;
+    setDropIndicatorIndex(null);
+    clusterTargetIdRef.current = null;
+    setClusterTargetId(null);
+    setDragGapSize(null);
+    setIsDragging(false);
+  };
+
+  const getDragPoint = (delta: { x: number; y: number }) => {
+    const startPoint = dragStartPointRef.current;
+    if (startPoint) {
+      return { x: startPoint.x + delta.x, y: startPoint.y + delta.y };
+    }
+    const startRect = dragStartRectRef.current;
+    const offset = dragOffsetRef.current;
+    if (!startRect || !offset) return null;
+    return {
+      x: startRect.left + delta.x + offset.x,
+      y: startRect.top + delta.y + offset.y
+    };
+  };
+
+  const isDropOnItem = (event: DragEndEvent | DragOverEvent) => {
+    const overRect = event.over?.rect;
+    const point = getDragPoint(event.delta);
+    if (!overRect || !point) return false;
+    if (point.x < overRect.left || point.x > overRect.right) return false;
+    const band = Math.max(overRect.height * 0.25, 10);
+    const top = overRect.top + band;
+    const bottom = overRect.bottom - band;
+    return point.y >= top && point.y <= bottom;
+  };
+
+  const handleDragOver = (event: DragOverEvent) => {
+    updateDragGapSize(event);
+    if (!event.over) {
+      setDropIndicatorIndex(null);
+      clusterTargetIdRef.current = null;
+      setClusterTargetId(null);
+      return;
+    }
+    const activeToken = parseToken(String(event.active.id));
+    const overToken = parseToken(String(event.over.id));
+    if (!activeToken || !overToken) {
+      setDropIndicatorIndex(null);
+      clusterTargetIdRef.current = null;
+      setClusterTargetId(null);
+      return;
+    }
+    const canCreateCluster =
+      enableClustering &&
+      activeToken.type === "highlight" &&
+      overToken.type === "highlight" &&
+      Boolean(onCreateClusterWithHighlights);
+    const canAssignToCluster =
+      enableClustering &&
+      activeToken.type === "highlight" &&
+      overToken.type === "cluster" &&
+      Boolean(onAssignHighlight);
+    if (canAssignToCluster) {
+      setDropIndicatorIndex(null);
+      clusterTargetIdRef.current = null;
+      setClusterTargetId(null);
+      return;
+    }
+    if (canCreateCluster && isDropOnItem(event)) {
+      setDropIndicatorIndex(null);
+      clusterTargetIdRef.current = overToken.id;
+      setClusterTargetId(overToken.id);
+      return;
+    }
+    clusterTargetIdRef.current = null;
+    setClusterTargetId(null);
+    const overRect = event.over.rect;
+    const point = getDragPoint(event.delta);
+    const overIndex = orderedIds.indexOf(String(event.over.id));
+    const oldIndex = orderedIds.indexOf(String(event.active.id));
+    if (!point || overIndex === -1) {
+      setDropIndicatorIndex(null);
+      return;
+    }
+    if (overIndex === oldIndex) {
+      setDropIndicatorIndex(null);
+      return;
+    }
+    const midpoint = overRect.top + overRect.height / 2;
+    const isAfter = point.y > midpoint;
+    const indicatorIndex = overIndex + (isAfter ? 1 : 0);
+    setDropIndicatorIndex(indicatorIndex === oldIndex ? null : indicatorIndex);
+  };
+
+  const getDragHighlightIds = (activeId: string) => {
+    const base = selectedHighlightIds.includes(activeId) ? selectedHighlightIds : [activeId];
+    const unique = Array.from(new Set(base)).filter((id) => draggableHighlightIds.has(id));
+    return unique.length ? unique : [activeId];
+  };
+
+  const orderedItems = orderedIds
+    .map((id) => itemsById.get(id))
+    .filter(Boolean) as ContentItem[];
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    updateDragGapSize(event);
+    const { active, over } = event;
+    if (!over) {
+      resetDragPointer();
+      return;
+    }
+    const activeToken = parseToken(String(active.id));
+    const overToken = parseToken(String(over.id));
+    if (!activeToken || !overToken) {
+      resetDragPointer();
+      return;
+    }
+
+    if (enableClustering && activeToken.type === "highlight") {
+      const dragHighlightIds = getDragHighlightIds(activeToken.id);
+      if (overToken.type === "cluster" && onAssignHighlight) {
+        onAssignHighlight(overToken.id, dragHighlightIds);
+        resetDragPointer();
+        return;
+      }
+      if (
+        overToken.type === "highlight" &&
+        onCreateClusterWithHighlights &&
+        (clusterTargetIdRef.current === overToken.id || isDropOnItem(event))
+      ) {
+        // Drop in between items should reorder, not create a cluster.
+        const selectedForCluster = selectedHighlightIds.filter((id) =>
+          draggableHighlightIds.has(id)
+        );
+        const hasMultiSelect =
+          selectedForCluster.length >= 2 && selectedForCluster.includes(activeToken.id);
+        const baseIds = hasMultiSelect ? selectedForCluster : [activeToken.id, overToken.id];
+        const nextIds = new Set(baseIds);
+        if (nextIds.size >= 2) {
+          onCreateClusterWithHighlights(Array.from(nextIds), overToken.id);
+          resetDragPointer();
+          return;
         }
       }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [contentItems.length, enableKeyboardNavigation, isDrag, resolvedHoverIndex, updateHoverIndex, updateActiveIndex, scrollOffset]);
-
-  // Handlers para drag & drop con reordenamiento
-  const handleDragStart = useCallback((index: number, element: HTMLDivElement) => {
-    if (!enableDragReorder) return;
-    setDraggingIndex(index);
-    setDraggingItemHeight(element.offsetHeight);
-    
-    // Forzar opacidad 0.25 después de que el navegador capture el ghost
-    requestAnimationFrame(() => {
-      element.style.opacity = '0.25';
-    });
-  }, [enableDragReorder]);
-
-  const handleDrop = useCallback((targetIndex: number) => {
-    if (!enableDragReorder || draggingIndex === null) return;
-
-    const newItems = [...contentItems];
-    const [movedItem] = newItems.splice(draggingIndex, 1);
-    const insertIndex = draggingIndex < targetIndex ? targetIndex - 1 : targetIndex;
-    newItems.splice(insertIndex, 0, movedItem);
-
-    onReorder?.(newItems);
-    
-    // Restaurar opacidad del elemento
-    const element = itemRefs.current.get(draggingIndex);
-    if (element) {
-      element.style.opacity = '1';
     }
-    
-    setDraggingIndex(null);
-    setDropZoneIndex(null);
-    setDraggingItemHeight(90);
-  }, [enableDragReorder, draggingIndex, contentItems, onReorder]);
+
+    if (active.id === over.id) {
+      resetDragPointer();
+      return;
+    }
+    const oldIndex = orderedIds.indexOf(String(active.id));
+    const newIndex = orderedIds.indexOf(String(over.id));
+    if (oldIndex === -1 || newIndex === -1) {
+      resetDragPointer();
+      return;
+    }
+    const overRect = over.rect;
+    const point = getDragPoint(event.delta);
+    const midpoint = overRect.top + overRect.height / 2;
+    const isAfter = point ? point.y > midpoint : false;
+    let insertIndex = newIndex + (isAfter ? 1 : 0);
+    if (oldIndex < insertIndex) insertIndex -= 1;
+    const nextIds = arrayMove(orderedIds, oldIndex, insertIndex);
+    setOrderedIds(nextIds);
+    if (onReorder) {
+      const nodes = nextIds
+        .map((id) => itemsById.get(id))
+        .filter(Boolean)
+        .map((item) => renderItem(item, false));
+      onReorder(nodes);
+    }
+    resetDragPointer();
+  };
+
+  const renderItem = (item: ContentItem, withKey: boolean) => {
+    if (item.type === "highlight") {
+      const isSelected = selectedHighlightIds.includes(item.highlight.id);
+      return (
+        <HighlightItem
+          key={withKey ? item.id : undefined}
+          highlight={item.highlight}
+          variant="list"
+          isActive={isSelected || item.highlight.id === activeHighlightId}
+          isSelected={isSelected}
+          forceHover={clusterTargetId === item.highlight.id}
+          onSelect={onSelectHighlight ? () => onSelectHighlight(item.highlight.id) : undefined}
+          onToggleSelect={
+            onToggleSelectHighlight
+              ? () => onToggleSelectHighlight(item.highlight.id)
+              : undefined
+          }
+          onRegisterRef={
+            onRegisterHighlightRef
+              ? (node) => onRegisterHighlightRef(item.highlight.id, node)
+              : undefined
+          }
+        />
+      );
+    }
+
+    const clusterId = item.cluster.id;
+    return (
+      <HighlightCluster
+        key={withKey ? item.id : undefined}
+        cluster={item.cluster}
+        highlights={item.highlights}
+        isExpanded={expandedClusters.has(clusterId)}
+        activeHighlightId={activeHighlightId}
+        selectedHighlightIds={selectedHighlightIds}
+        enableDragReorder={enableDragReorder}
+        onToggle={() => {
+          setExpandedClusters((prev) => {
+            const next = new Set(prev);
+            if (next.has(clusterId)) {
+              next.delete(clusterId);
+            } else {
+              next.add(clusterId);
+            }
+            return next;
+          });
+        }}
+        onSelectHighlight={onSelectHighlight}
+        onToggleSelectHighlight={onToggleSelectHighlight}
+        onRemoveHighlight={onRemoveHighlight}
+        onRegisterHighlightRef={onRegisterHighlightRef}
+      />
+    );
+  };
+
+  if (variant === "drag") {
+    return (
+      <div className={cn("flex w-full flex-col gap-[12px]", className)}>
+        {Array.from({ length: slotCount }).map((_, index) => (
+          <div
+            key={`slot-${index}`}
+            className={cn(
+              "flex h-[64px] items-center justify-center rounded-[4px] border border-dashed border-black/10 text-[11px] font-medium uppercase tracking-[0.2em] text-black/50",
+              showDragPreview && index === 1 && "bg-[#f3f3f3]"
+            )}
+            style={{ fontFamily: "IBM Plex Sans" }}
+          >
+            {slotLabel}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (children) {
+    return (
+      <div className={cn("flex w-full flex-col gap-[16px]", className)}>
+        {children}
+      </div>
+    );
+  }
+
+  const content = (enableDragReorder ? orderedItems : items).map((item) =>
+    renderItem(item, true)
+  );
 
   return (
     <div
       className={cn(
-        "relative isolate flex w-[455px] min-w-[455px] max-w-[455px] shrink-0 flex-col rounded-[4px] bg-white",
-        isDrag ? "gap-[8px] p-[16px]" : "gap-[10px]",
+        "flex w-full min-w-0 flex-col gap-[16px]",
+        fullWidth && "max-w-none",
         className
       )}
-      {...rest}
     >
-      {isDrag ? (
-        <>
-          {showDragPreview && dragPreviewTop !== null && (
-            <Slot
-              label={slotLabel}
-              className="absolute left-4 right-4 z-[6] shadow-[0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)]"
-              style={{ top: dragPreviewTop }}
-            />
-          )}
-          {Array.from({ length: Math.max(slotCount, 0) }).map((_, index) => {
-            const isHovered = hasHover && index === resolvedHoverIndex;
-            const isActive = hasActive && index === resolvedActiveIndex;
-            const isShifted = shouldShift && (isHovered || isActive);
-            const isHiddenSlot = showDragPreview && dragPreviewIndex === index;
-
-            if (isHiddenSlot) {
-              return null;
-            }
-
-            return (
-              <div
-                key={`content-slot-${index}`}
-                onMouseEnter={() => updateHoverIndex(index)}
-                onMouseLeave={() => updateHoverIndex(null)}
-                onClick={() => updateActiveIndex(index)}
-                className={cn(
-                  "w-full transition-[padding] duration-[180ms] ease-in-out hover:pl-[16px]",
-                  isShifted && "pl-[16px]"
-                )}
-              >
-                <Slot
-                  label={slotLabel}
-                  className={cn(
-                    "relative transition-[padding] duration-[180ms] ease-in-out hover:pr-[16px]",
-                    isShifted && "pr-[16px]",
-                    slotCount > 0 ? "" : "hidden"
-                  )}
-                  style={{ zIndex: slotCount - index }}
-                />
-              </div>
-            );
-          })}
-        </>
-      ) : enableDragReorder ? (
-        // Modo con drag & drop y reordenamiento
-        contentItems.map((child, index) => {
-          const shouldPropagate = React.isValidElement(child) && typeof child.type !== "string";
-          const childElement = child as React.ReactElement<any>;
-          
-          const childHasActive = shouldPropagate && childElement.props.isActive === true;
-          const isActive = childHasActive || (hasActive && index === resolvedActiveIndex);
-          const isHovered = hasHover && index === resolvedHoverIndex;
-          const isShifted = shouldShift && (isHovered || isActive);
-          const isDraggingThis = draggingIndex === index;
-          
-          const nextChild = shouldPropagate
-            ? React.cloneElement(childElement, {
-                ...(childElement.props.isActive === undefined ? { isActive } : {}),
-                ...(childElement.props.isHovered === undefined ? { isHovered } : {}),
-                ...(isHovered && childElement.props.forceHover === undefined ? { forceHover: true } : {}),
-                draggable: true,
-                onDragStart: (event: React.DragEvent) => {
-                  const node = itemRefs.current.get(index);
-                  if (node) handleDragStart(index, node);
-                  childElement.props.onDragStart?.(event);
-                },
-                onDragEnd: (event: React.DragEvent) => {
-                  // Restaurar opacidad
-                  const node = itemRefs.current.get(index);
-                  if (node) {
-                    node.style.opacity = '1';
-                  }
-                  setDraggingIndex(null);
-                  setDropZoneIndex(null);
-                  childElement.props.onDragEnd?.(event);
-                },
-                style: {
-                  ...childElement.props.style,
-                  opacity: isDraggingThis ? 0.25 : 1,
-                  transition: 'opacity 0ms', // Sin transición para cambio inmediato
-                }
-              })
-            : child;
-
-          return (
-            <React.Fragment key={`drag-item-${index}`}>
-              {/* Drop zone ANTES del item */}
-              <div
-                className="relative w-full flex items-center justify-center"
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDropZoneIndex(index);
-                }}
-                onDragLeave={() => setDropZoneIndex(null)}
-                onDrop={() => handleDrop(index)}
-                style={{
-                  height: dropZoneIndex === index ? `${draggingItemHeight}px` : `${dragDropGapHeight}px`,
-                  transition: `height ${dragGapAnimationDuration}ms ease-in-out`,
-                }}
-              >
-                {dropZoneIndex === index && (
-                  <div className="h-[1px] w-full bg-black" />
-                )}
-              </div>
-
-              {/* Item wrapper con shift */}
-              <div
-                ref={(node) => registerItemRef(index, node)}
-                onMouseEnter={() => updateHoverIndex(index)}
-                onMouseLeave={() => updateHoverIndex(null)}
-                onClick={() => updateActiveIndex(index)}
-                className={cn(
-                  "w-full transition-[padding] duration-[180ms] ease-in-out hover:pl-[16px]",
-                  isShifted && "pl-[16px]",
-                  isClusterActive && hasActive && index !== resolvedActiveIndex ? "opacity-25" : ""
-                )}
-              >
-                {nextChild}
-              </div>
-
-              {/* Drop zone DESPUÉS del último item */}
-              {index === contentItems.length - 1 && (
-                <div
-                  className="relative w-full flex items-center justify-center"
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDropZoneIndex(index + 1);
-                  }}
-                  onDragLeave={() => setDropZoneIndex(null)}
-                  onDrop={() => handleDrop(index + 1)}
-                  style={{
-                    height: dropZoneIndex === index + 1 ? `${draggingItemHeight}px` : `${dragDropGapHeight}px`,
-                    transition: `height ${dragGapAnimationDuration}ms ease-in-out`,
-                  }}
-                >
-                  {dropZoneIndex === index + 1 && (
-                    <div className="h-[1px] w-full bg-black" />
-                  )}
-                </div>
-              )}
-            </React.Fragment>
-          );
-        })
-      ) : (
-        // Modo sin drag & drop (comportamiento actual)
-        contentItems.map((child, index) => {
-          const shouldPropagate = React.isValidElement(child) && typeof child.type !== "string";
-          const childElement = child as React.ReactElement<any>;
-          
-          // Check if child already has isActive prop set
-          const childHasActive = shouldPropagate && childElement.props.isActive === true;
-          const isActive = childHasActive || (hasActive && index === resolvedActiveIndex);
-          const isHovered = hasHover && index === resolvedHoverIndex;
-          const isShifted = shouldShift && (isHovered || isActive);
-          
-          const nextChild = shouldPropagate
-            ? React.cloneElement(childElement, {
-                ...(childElement.props.isActive === undefined ? { isActive } : {}),
-                ...(childElement.props.isHovered === undefined ? { isHovered } : {}),
-                ...(isHovered && childElement.props.forceHover === undefined
-                  ? { forceHover: true }
-                  : {})
-              })
-            : child;
-
-          return (
+      {enableDragReorder ? (
+        <DndContext
+          sensors={sensors}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragCancel={resetDragPointer}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext items={orderedIds} strategy={verticalListSortingStrategy}>
             <div
-              key={`content-item-${index}`}
-              ref={(node) => registerItemRef(index, node)}
-              onMouseEnter={() => updateHoverIndex(index)}
-              onMouseLeave={() => updateHoverIndex(null)}
-              onClick={() => updateActiveIndex(index)}
-              className={cn(
-                "w-full transition-[padding] duration-[180ms] ease-in-out hover:pl-[16px]",
-                isShifted && "pl-[16px]",
-                isClusterActive && hasActive && index !== resolvedActiveIndex ? "opacity-25" : ""
-              )}
+              className="relative flex flex-col gap-[16px]"
+              style={{
+                paddingBottom:
+                  isDragging && dropIndicatorIndex === orderedItems.length
+                    ? dragGapSize ?? dragDropGapHeight
+                    : 0,
+                transition: `padding ${dragGapAnimationDuration}ms ease`
+              }}
             >
-              {nextChild}
+              {orderedItems.map((item, index) => {
+                const gapActive = isDragging && dropIndicatorIndex === index;
+                const gapSize = dragGapSize ?? dragDropGapHeight;
+                return (
+                  <div
+                    key={item.id}
+                    className="relative"
+                    style={{
+                      paddingTop: gapActive ? gapSize : 0,
+                      transition: `padding ${dragGapAnimationDuration}ms ease`
+                    }}
+                  >
+                    <div
+                      className="absolute left-0 right-0 h-[2px] rounded-full bg-black"
+                      style={{
+                        top: gapActive ? gapSize / 2 : 0,
+                        opacity: gapActive ? 1 : 0,
+                        transition: `opacity ${dragGapAnimationDuration}ms ease, top ${dragGapAnimationDuration}ms ease`
+                      }}
+                    />
+                    <SortableItem id={item.id}>{renderItem(item, false)}</SortableItem>
+                  </div>
+                );
+              })}
+              <div
+                className="pointer-events-none absolute left-0 right-0 h-[2px] rounded-full bg-black"
+                style={{
+                  bottom:
+                    isDragging && dropIndicatorIndex === orderedItems.length
+                      ? (dragGapSize ?? dragDropGapHeight) / 2
+                      : 0,
+                  opacity:
+                    isDragging && dropIndicatorIndex === orderedItems.length ? 1 : 0,
+                  transition: `opacity ${dragGapAnimationDuration}ms ease, bottom ${dragGapAnimationDuration}ms ease`
+                }}
+              />
             </div>
-          );
-        })
+          </SortableContext>
+        </DndContext>
+      ) : (
+        content
       )}
     </div>
   );

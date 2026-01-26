@@ -134,3 +134,13 @@ export const fetchSourceContent = async (pdfHash: string, page: number) => {
   }
   return response.json();
 };
+
+export const fetchSourceFullContent = async (sourceHash: string) => {
+  const response = await fetch(
+    `${API_BASE}/api/source/${encodeURIComponent(sourceHash)}`
+  );
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+};

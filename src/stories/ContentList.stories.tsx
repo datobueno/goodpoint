@@ -3,7 +3,6 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { ContentList } from "../components/ContentList";
 import { HighlightCluster } from "../components/HighlightCluster";
 import { HighlightItem } from "../components/HighlightItem";
-import { ClusterContentView } from "../components/ClusterContentView";
 import { HighlightMatchesCard } from "../components/HighlightMatchesCard";
 import type { HighlightCluster as HighlightClusterType, Slide } from "../types";
 import { cn } from "../lib/utils";
@@ -66,7 +65,6 @@ export const Drag: Story = {
 export const ClusterActive: Story = {
   args: {
     variant: "clusterActive",
-    activeIndex: 1,
     children: (
       <>
         <HighlightItem highlight={standaloneHighlights[0]} variant="list" />
@@ -158,18 +156,17 @@ const InteractiveContentList = () => {
   };
 
   return (
-    <ContentList>
-      <ClusterContentView
-        clusters={clusters}
-        highlights={highlights}
-        activeHighlightId={activeHighlightId}
-        onSelectHighlight={setActiveHighlightId}
-        onAssignHighlight={handleAssignHighlight}
-        onRemoveHighlight={handleRemoveHighlight}
-        onCreateClusterWithHighlights={handleCreateClusterWithHighlights}
-        className="w-full"
-      />
-    </ContentList>
+    <ContentList
+      enableClustering
+      clusters={clusters}
+      highlights={highlights}
+      activeHighlightId={activeHighlightId}
+      onSelectHighlight={setActiveHighlightId}
+      onAssignHighlight={handleAssignHighlight}
+      onRemoveHighlight={handleRemoveHighlight}
+      onCreateClusterWithHighlights={handleCreateClusterWithHighlights}
+      className="w-full"
+    />
   );
 };
 
@@ -178,36 +175,126 @@ export const DragAndDrop: Story = {
 };
 
 const MixedListInteractive = () => {
-  const [highlights, setHighlights] = useState([makeHighlight(1), makeHighlight(2), makeHighlight(3)]);
-  const [selectedHighlightIds, setSelectedHighlightIds] = useState<string[]>([]);
-  
-  const handleToggleHighlight = (highlightId: string) => {
-    setSelectedHighlightIds((prev) =>
-      prev.includes(highlightId)
-        ? prev.filter((id) => id !== highlightId)
-        : [...prev, highlightId]
+  const [clusters, setClusters] = useState<HighlightCluster[]>([
+    { id: "mixed-1", name: "Mixed cluster", color: "#D1D1D1" }
+  ]);
+  const [highlights, setHighlights] = useState<Slide[]>([
+    { ...makeHighlight(1), clusterId: "mixed-1" },
+    makeHighlight(2),
+    makeHighlight(3),
+    { ...makeHighlight(4), clusterId: "mixed-1" }
+  ]);
+  const [activeHighlightId, setActiveHighlightId] = useState<string | null>(
+    highlights.find((item) => !item.clusterId)?.id ?? null
+  );
+  const clusterIndexRef = useRef(2);
+
+  const handleAssignHighlight = (clusterId: string, highlightIds: string[]) => {
+    setHighlights((prev) =>
+      prev.map((highlight) =>
+        highlightIds.includes(highlight.id) ? { ...highlight, clusterId } : highlight
+      )
+    );
+  };
+
+  const handleRemoveHighlight = (_clusterId: string, highlightIds: string[]) => {
+    setHighlights((prev) =>
+      prev.map((highlight) =>
+        highlightIds.includes(highlight.id) ? { ...highlight, clusterId: undefined } : highlight
+      )
+    );
+  };
+
+  const handleCreateClusterWithHighlights = (highlightIds: string[]) => {
+    const nextIndex = clusterIndexRef.current;
+    const nextCluster: HighlightCluster = {
+      id: `mixed-${nextIndex}`,
+      name: `Cluster ${nextIndex}`,
+      color: "#D1D1D1"
+    };
+    clusterIndexRef.current += 1;
+    setClusters((prev) => [...prev, nextCluster]);
+    setHighlights((prev) =>
+      prev.map((highlight) =>
+        highlightIds.includes(highlight.id)
+          ? { ...highlight, clusterId: nextCluster.id }
+          : highlight
+      )
     );
   };
 
   return (
     <ContentList
       variant="default"
-      enableDragReorder={true}
+      enableClustering
+      enableDragReorder
+      enableKeyboardNavigation
+      scrollOffset={128}
+      dragDropGapHeight={10}
+      dragGapAnimationDuration={180}
+      slotLabel="SLOT"
+      clusters={clusters}
+      highlights={highlights}
+      activeHighlightId={activeHighlightId}
+      onSelectHighlight={setActiveHighlightId}
+      onAssignHighlight={handleAssignHighlight}
+      onRemoveHighlight={handleRemoveHighlight}
+      onCreateClusterWithHighlights={handleCreateClusterWithHighlights}
       onReorder={(newOrder) => {
-        const newHighlights = newOrder.map((item: any) => item.props.highlight);
-        setHighlights(newHighlights);
+        const tokens = newOrder
+          .map((item: any) => {
+            if (!React.isValidElement(item)) return null;
+            if (item.props?.highlight?.id) return `highlight:${item.props.highlight.id}`;
+            if (item.props?.cluster?.id) return `cluster:${item.props.cluster.id}`;
+            return null;
+          })
+          .filter(Boolean) as string[];
+        if (!tokens.length) return;
+
+        setHighlights((prev) => {
+          const clusterMap = new Map<string, Slide[]>();
+          prev.forEach((highlight) => {
+            if (!highlight.clusterId) return;
+            const list = clusterMap.get(highlight.clusterId) ?? [];
+            list.push(highlight);
+            clusterMap.set(highlight.clusterId, list);
+          });
+
+          const used = new Set<string>();
+          const ordered: Slide[] = [];
+
+          tokens.forEach((token) => {
+            if (token.startsWith("highlight:")) {
+              const id = token.replace("highlight:", "");
+              if (used.has(id)) return;
+              const item = prev.find((h) => h.id === id);
+              if (!item) return;
+              ordered.push(item);
+              used.add(id);
+              return;
+            }
+            if (token.startsWith("cluster:")) {
+              const id = token.replace("cluster:", "");
+              const items = clusterMap.get(id) ?? [];
+              items.forEach((item) => {
+                if (used.has(item.id)) return;
+                ordered.push(item);
+                used.add(item.id);
+              });
+            }
+          });
+
+          prev.forEach((item) => {
+            if (used.has(item.id)) return;
+            ordered.push(item);
+          });
+
+          return ordered;
+        });
       }}
-    >
-      {highlights.map((highlight) => (
-        <HighlightItem
-          key={highlight.id}
-          highlight={highlight}
-          variant="list"
-          isActive={selectedHighlightIds.includes(highlight.id)}
-          onToggleSelect={() => handleToggleHighlight(highlight.id)}
-        />
-      ))}
-    </ContentList>
+      onRegisterHighlightRef={() => {}}
+      className="w-full"
+    />
   );
 };
 
