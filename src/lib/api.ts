@@ -17,6 +17,22 @@ export const parseApiError = (data: any, fallback: string) => {
   return { message, code };
 };
 
+export type SourceListResponse = {
+  sources: Array<{
+    pdf_hash?: string | null;
+    source: string;
+    highlight_count: number;
+  }>;
+};
+
+export const fetchSourceList = async (): Promise<SourceListResponse> => {
+  const response = await fetch(`${API_BASE}/api/source/list`);
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+};
+
 // ========== Highlights API ==========
 
 export const fetchHighlights = async (pdfHash?: string) => {
@@ -142,5 +158,43 @@ export const fetchSourceFullContent = async (sourceHash: string) => {
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
+  return response.json();
+};
+
+// ========== arXiv Related Articles API (PRD-0905) ==========
+
+export interface ArxivPaper {
+  title: string;
+  abstract: string;
+  authors: string[];
+  keywords: string[];
+  url: string;
+}
+
+export interface ArxivResponse {
+  papers: ArxivPaper[];
+  query_used: string;
+  cached: boolean;
+}
+
+export const fetchArxivRelatedArticles = async (params: {
+  texts?: string[];
+  clusterId?: string;
+}): Promise<ArxivResponse> => {
+  const response = await fetch(`${API_BASE}/api/arxiv/related-articles`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      texts: params.texts,
+      cluster_id: params.clusterId
+    })
+  });
+  
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    const { message } = parseApiError(data, "Error fetching arXiv articles");
+    throw new Error(message);
+  }
+  
   return response.json();
 };

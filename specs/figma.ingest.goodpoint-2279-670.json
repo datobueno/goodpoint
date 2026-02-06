@@ -1,0 +1,37 @@
+{
+  "meta": {
+    "id": "INGEST-FIGMA-2026-goodpoint-2279-670",
+    "version": "1.0.0",
+    "source": "figma_mcp",
+    "figma_file": {
+      "file_key": "TiiB4J0jb8ryPUrc3RG3cW",
+      "file_name": "goodPoint"
+    }
+  },
+  "design_organization": {
+    "design_scope_items": [
+      {
+        "domain": "view",
+        "label": "sourceContentView",
+        "order": 1,
+        "figma_ref": {
+          "figma_url": "https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/goodPoint?node-id=2279-670&t=Fl0qOkjCyJp4L4aR-4",
+          "node_id": "2279:670"
+        },
+        "node_name": "sourceContentView",
+        "node_type": "FRAME"
+      }
+    ]
+  },
+  "extracted_at": "2026-01-20T18:18:02Z",
+  "determinism": {
+    "ordering_rules": [
+      "Design scope items sorted by order then figma_ref.node_id",
+      "Interaction behavior notes sorted by figma_ref.node_id"
+    ],
+    "prohibitions": [
+      "Do not summarize or rewrite annotation text",
+      "Do not infer endpoints not explicitly present in annotations"
+    ]
+  }
+}

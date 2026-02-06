@@ -49,8 +49,16 @@ from api_models import (
     DocumentStructureResponse,
     SearchHighlightsRequest,
     SearchResultResponse,
-    ErrorResponse
+    SourceListResponse,
+    ErrorResponse,
+    ArxivRequest,
+    ArxivPaper,
+    ArxivResponse
 )
+
+# arXiv services (PRD-0905)
+from services.phi4_service import phi4_service
+from services.arxiv_service import arxiv_service
 
 app = FastAPI(
     title="Highlights API - PDF Processing & Semantic Search",
@@ -1917,7 +1925,7 @@ async def search_highlights(
             return True
         source_val = str(highlight.get("source") or highlight.get("article") or "").strip()
         source_key = source_val.lower()
-        return any(src.lower() in source_key for src in sources_final)
+        return any(src.lower() in source_final for src in sources_final)
 
     def matches_color(highlight: Dict[str, Any]) -> bool:
         if not colors_final:
@@ -1989,6 +1997,9 @@ async def search_highlights(
     }
 
 
+
+
+
 @app.post("/api/clusters")
 async def create_cluster(payload: Optional[Dict[str, Any]] = None):
     clusters = load_highlight_clusters()
@@ -1998,6 +2009,7 @@ async def create_cluster(payload: Optional[Dict[str, Any]] = None):
     color = (payload or {}).get("color") or "#FFD500"
     existing_ids = {str(cluster.get("id") or "") for cluster in clusters}
     cluster_id = f"cluster_{uuid4().hex[:8]}"
+
     while cluster_id in existing_ids:
         cluster_id = f"cluster_{uuid4().hex[:8]}"
     cluster = {
@@ -2195,6 +2207,81 @@ async def list_spaces():
             for space in spaces
         ]
     }
+
+
+# ============================================================================
+# ARXIV RELATED ARTICLES ENDPOINT (PRD-0905)
+# ============================================================================
+
+@app.post("/api/arxiv/related-articles", response_model=ArxivResponse)
+async def get_arxiv_related_articles(request: ArxivRequest):
+    """
+    Busca artículos relacionados en arXiv basándose en textos de highlights.
+    
+    Usa Phi-4 para generar una query optimizada a partir de los textos,
+    luego consulta la API de arXiv y retorna máx 5 papers.
+    
+    Soporta caching de 24 horas para reducir llamadas a arXiv.
+    """
+    texts = request.texts or []
+    cluster_id = request.cluster_id
+    
+    # Si se proporciona cluster_id, obtener los textos de ese cluster
+    if cluster_id and not texts:
+        try:
+            all_highlights = load_highlights_from_json(GENERATED_JSON_PATH)
+            cluster_highlights = [
+                h for h in all_highlights 
+                if h.get("cluster_id") == cluster_id
+            ]
+            texts = [
+                h.get("highlighted_text") or h.get("embedded_text", "")
+                for h in cluster_highlights
+                if h.get("highlighted_text") or h.get("embedded_text")
+            ]
+        except Exception as e:
+            print(f"[arXiv] Error loading cluster highlights: {e}")
+            texts = []
+    
+    if not texts:
+        raise http_error(400, "NO_TEXTS", "Se requiere al menos un texto o cluster_id válido")
+    
+    # Limitar a 10 textos para no sobrecargar el modelo
+    texts = texts[:10]
+    
+    try:
+        # 1. Generar query con Phi-4
+        search_query = phi4_service.generate_search_query(texts)
+        
+        if not search_query:
+            raise http_error(500, "QUERY_GENERATION_FAILED", "No se pudo generar la query de búsqueda")
+        
+        # 2. Consultar arXiv
+        papers = arxiv_service.query_arxiv(search_query, max_results=5)
+        
+        # 3. Verificar si los resultados vienen de cache
+        cached = arxiv_service._load_from_cache(search_query) is not None
+        
+        return ArxivResponse(
+            papers=[
+                ArxivPaper(
+                    title=p.title,
+                    abstract=p.abstract,
+                    authors=p.authors,
+                    keywords=p.keywords,
+                    url=p.url
+                )
+                for p in papers
+            ],
+            query_used=search_query,
+            cached=cached
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[arXiv] Error: {e}")
+        raise http_error(500, "ARXIV_ERROR", f"Error buscando en arXiv: {str(e)}")
 
 
 def load_yellow_highlights_from_generated_excel() -> List[Dict[str, str]]:
@@ -2821,6 +2908,56 @@ async def download_excel():
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         filename="resumen_highlights_trazabilidad.xlsx",
     )
+
+
+@app.get(
+    "/api/source/list",
+    tags=["Sources"],
+    summary="Listar sources procesados",
+    description="""
+    Devuelve la lista de PDFs procesados con su hash y número de highlights.
+
+    ### Respuesta:
+    - `pdf_hash`: Hash MD5 del PDF (si está disponible)
+    - `source`: Nombre del PDF
+    - `highlight_count`: Cantidad de highlights asociados
+    """,
+    response_model=SourceListResponse
+)
+async def list_sources():
+    try:
+        highlights = await list_highlights(allow_cached=True)
+    except HTTPException as exc:
+        if exc.status_code == 404:
+            return {"sources": []}
+        raise
+
+    sources_map: Dict[str, Dict[str, Any]] = {}
+    for highlight in highlights:
+        source_name = str(highlight.get("source") or highlight.get("article") or "").strip()
+        if not source_name:
+            continue
+        pdf_hash = highlight.get("pdf_hash")
+        entry = sources_map.get(source_name)
+        if not entry:
+            entry = {
+                "pdf_hash": pdf_hash,
+                "source": source_name,
+                "highlight_count": 0
+            }
+            sources_map[source_name] = entry
+        if not entry.get("pdf_hash") and pdf_hash:
+            entry["pdf_hash"] = pdf_hash
+        entry["highlight_count"] += 1
+
+    sources_list = sorted(
+        sources_map.values(),
+        key=lambda item: str(item.get("source") or "").lower()
+    )
+
+    return {"sources": sources_list}
+
+
 @app.get('/api/document/{pdf_hash}/full-structure')
 async def get_document_structure(pdf_hash: str):
     """

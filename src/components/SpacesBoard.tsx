@@ -5,6 +5,7 @@ import { SpaceItem } from "./SpaceItem";
 type SpacesBoardSpace = {
   id: string;
   name: string;
+  count?: number;
 };
 
 type SpacesBoardRowData = {
@@ -79,7 +80,14 @@ const SpacesBoardRow: React.FC<{
         );
 
         if (isSpace) {
-          const content = <SpaceItem name={cell.space.name} size="lg" showCount={false} />;
+          const content = (
+            <SpaceItem
+              name={cell.space.name}
+              highlightsCount={cell.space.count ?? 0}
+              size="lg"
+              showCount
+            />
+          );
           const commonProps = {
             className: cellClasses,
             style: !isFull ? { width: filledWidths[index] } : undefined

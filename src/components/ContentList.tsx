@@ -21,6 +21,7 @@ import { cn } from "../lib/utils";
 import type { HighlightCluster as HighlightClusterType, Slide } from "../types";
 import { HighlightItem } from "./HighlightItem";
 import { HighlightCluster } from "./HighlightCluster";
+import type { ArxivResponse } from "../lib/api";
 
 type ContentListVariant = "default" | "drag" | "clusterActive";
 
@@ -54,6 +55,10 @@ type ContentListProps = {
   onCreateClusterWithHighlights?: (highlightIds: string[], anchorHighlightId?: string) => void;
   onReorder?: (newOrder: React.ReactNode[]) => void;
   onRegisterHighlightRef?: (highlightId: string, node: HTMLDivElement | null) => void;
+  /** Callback when arXiv results are fetched from a cluster */
+  onArxivResults?: (results: ArxivResponse) => void;
+  /** Callback when arXiv search fails from a cluster */
+  onArxivError?: (error: string) => void;
 };
 
 type SortableItemProps = {
@@ -116,7 +121,9 @@ export const ContentList: React.FC<ContentListProps> = ({
   onRemoveHighlight,
   onCreateClusterWithHighlights,
   onReorder,
-  onRegisterHighlightRef
+  onRegisterHighlightRef,
+  onArxivResults,
+  onArxivError
 }) => {
   const clusterById = useMemo(
     () => new Map(clusters.map((cluster) => [cluster.id, cluster])),
@@ -523,6 +530,8 @@ export const ContentList: React.FC<ContentListProps> = ({
         onToggleSelectHighlight={onToggleSelectHighlight}
         onRemoveHighlight={onRemoveHighlight}
         onRegisterHighlightRef={onRegisterHighlightRef}
+        onArxivResults={onArxivResults}
+        onArxivError={onArxivError}
       />
     );
   };

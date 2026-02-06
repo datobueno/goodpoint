@@ -1,0 +1,95 @@
+{
+  "agent_mode": "implement",
+  "meta": {
+    "id": "IMP-FE-0905-01",
+    "version": "1.0.0"
+  },
+  "slice_ref": "PRD-0905-arxiv-related-articles",
+  "constraints": {
+    "no_new_features": false,
+    "minimal_changes_only": false,
+    "stack": "React, TypeScript, shadcn/ui"
+  },
+  "deliverable": {
+    "runnable": true,
+    "how_to_test_minutes": 5,
+    "files_report": true
+  },
+  "agent_rules": [
+    "Follow PRD-0905-arxiv-related-articles and its answered questions.",
+    "Create a new reusable button component `FindRelatedArticlesButton.tsx`.",
+    "Place this button in the `SpaceView.tsx`.",
+    "On click, the button should trigger a POST request to the `/api/arxiv/related-articles` endpoint.",
+    "The request payload should contain the texts of the highlights currently in the space.",
+    "The button should be disabled with a tooltip if there are no highlights, as per the PRD."
+  ],
+  "automated_test": {
+    "type": "manual",
+    "description": "Manually verify in Storybook that the button component renders correctly and that the onClick handler is triggered. Check browser network tab to confirm API call on click in the main app."
+  },
+  "implementation_pattern": {
+    "pattern_name": "new_button_with_api_call",
+    "files_to_create": [
+      "src/components/FindRelatedArticlesButton.tsx"
+    ],
+    "files_to_modify": [
+      "src/views/SpaceView.tsx"
+    ],
+    "code_skeleton": {
+      "src/components/FindRelatedArticlesButton.tsx": "import { Button } from './ui/button';
+
+export const FindRelatedArticlesButton = ({ onClick, disabled }) => {
+  return <Button onClick={onClick} disabled={disabled}>Find Related Articles</Button>;
+};",
+      "src/views/SpaceView.tsx": "// ... imports
+// ... get highlights
+const handleFindRelated = () => {
+  // fetch('/api/arxiv/related-articles', { method: 'POST', ... })
+};
+
+// ... in JSX
+<FindRelatedArticlesButton onClick={handleFindRelated} disabled={highlights.length === 0} />"
+    },
+    "imports_needed": [
+      "import { FindRelatedArticlesButton } from '@/components/FindRelatedArticlesButton';"
+    ]
+  },
+  "validation_checklist": {
+    "before_commit": [
+      "Button is visible in `SpaceView`.",
+      "Button is disabled when there are no highlights and shows a tooltip on hover.",
+      "Clicking the button sends a POST request to the correct endpoint with the highlight texts in the body.",
+      "The component has a corresponding Storybook story for UI testing."
+    ],
+    "acceptance_criteria": [
+      "The button's visual style is consistent with the existing `shadcn/ui` buttons.",
+      "The click event correctly gathers all relevant highlight texts for the API call."
+    ]
+  },
+  "change_constraints": {
+    "files_to_create": [
+      "src/components/FindRelatedArticlesButton.tsx"
+    ],
+    "files_to_modify": [
+      "src/views/SpaceView.tsx"
+    ],
+    "do_not_touch": [
+      "app.py",
+      "services/"
+    ]
+  },
+  "io_examples": [
+    {
+      "scenario": "User clicks the button in a Space with two highlights",
+      "input": {
+        "event": "Click on 'Find Related Articles' button"
+      },
+      "expected_output": {
+        "network_request": "POST /api/arxiv/related-articles",
+        "payload": {
+          "texts": ["text from highlight 1", "text from highlight 2"]
+        }
+      }
+    }
+  ]
+}

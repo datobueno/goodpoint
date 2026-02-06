@@ -1,0 +1,77 @@
+{
+  "agent_mode": "implement",
+  "meta": {
+    "id": "IMP-INT-0905-01",
+    "version": "1.0.0"
+  },
+  "slice_ref": "PRD-0905-arxiv-related-articles",
+  "dependencies": ["IMP-BE-0905-01", "IMP-BE-0905-02"],
+  "constraints": {
+    "no_new_features": true,
+    "minimal_changes_only": true,
+    "stack": "Python FastAPI, Pydantic"
+  },
+  "deliverable": {
+    "runnable": true,
+    "how_to_test_minutes": 2,
+    "files_report": true
+  },
+  "agent_rules": [
+    "Follow PRD-0905-arxiv-related-articles and its answered questions.",
+    "Modify `api_models.py` to define the request and response models for the `/api/arxiv/related-articles` endpoint.",
+    "The request model (`ArxivRequest`) should be a Pydantic model that optionally accepts `texts` (a list of strings) or a `cluster_id` (a string).",
+    "The response model should be a list of `ArxivPaper` Pydantic models.",
+    "The `ArxivPaper` model must include `title`, `abstract`, `authors`, `keywords`, and `url`, with correct types."
+  ],
+  "automated_test": {
+    "type": "manual",
+    "description": "After implementation, run the backend and navigate to the `/docs` URL to inspect the generated OpenAPI/Swagger documentation. Verify that the schema for the `/api/arxiv/related-articles` endpoint matches the models defined."
+  },
+  "implementation_pattern": {
+    "pattern_name": "api_contract_definition",
+    "files_to_modify": [
+      "api_models.py"
+    ],
+    "code_skeleton": {
+      "api_models.py": "from pydantic import BaseModel
+from typing import List, Optional
+
+class ArxivRequest(BaseModel):
+    texts: Optional[List[str]] = None
+    cluster_id: Optional[str] = None
+
+class ArxivPaper(BaseModel):
+    title: str
+    abstract: str
+    authors: List[str]
+    keywords: List[str]
+    url: str"
+    },
+    "imports_needed": [
+      "from pydantic import BaseModel",
+      "from typing import List, Optional"
+    ]
+  },
+  "validation_checklist": {
+    "before_commit": [
+      "The `ArxivRequest` model correctly defines `texts` and `cluster_id` as optional fields.",
+      "The `ArxivPaper` model includes all required fields with the correct data types.",
+      "The FastAPI endpoint in `app.py` is correctly type-hinted with these new models.",
+      "The OpenAPI documentation at `/docs` renders the schema correctly."
+    ],
+    "acceptance_criteria": [
+      "The Pydantic models provide strict data validation for the API endpoint, ensuring frontend and backend are aligned."
+    ]
+  },
+  "change_constraints": {
+    "files_to_modify": [
+      "api_models.py"
+    ],
+    "do_not_touch": [
+      "app.py",
+      "src/",
+      "services/"
+    ]
+  },
+  "io_examples": []
+}

@@ -20,6 +20,8 @@ import { cn } from "../lib/utils";
 import type { HighlightCluster as HighlightClusterType, Slide } from "../types";
 import { ClusterHeader } from "./ClusterHeader";
 import { HighlightItem } from "./HighlightItem";
+import { FindRelatedArticlesButton } from "./FindRelatedArticlesButton";
+import { ArxivResponse } from "../lib/api";
 
 const STACK_SMALL_SRC =
   "https://www.figma.com/api/mcp/asset/2893aaf1-c0a1-4847-8ad8-dba1e49b9729";
@@ -42,6 +44,10 @@ type HighlightClusterProps = {
   onRemoveHighlight?: (clusterId: string, highlightIds: string[]) => void;
   onReorderHighlights?: (nextHighlights: Slide[]) => void;
   onRegisterHighlightRef?: (highlightId: string, node: HTMLDivElement | null) => void;
+  /** Callback when arXiv results are fetched for this cluster */
+  onArxivResults?: (results: ArxivResponse) => void;
+  /** Callback when arXiv search fails */
+  onArxivError?: (error: string) => void;
 };
 
 type SortableItemProps = {
@@ -96,7 +102,9 @@ export const HighlightCluster: React.FC<HighlightClusterProps> = ({
   onToggleSelectHighlight,
   onRemoveHighlight,
   onReorderHighlights,
-  onRegisterHighlightRef
+  onRegisterHighlightRef,
+  onArxivResults,
+  onArxivError
 }) => {
   const [isHovered, setIsHovered] = useState(false);
 
@@ -175,6 +183,13 @@ export const HighlightCluster: React.FC<HighlightClusterProps> = ({
   const stackContainerClass = "h-[24px]";
   const stackImageClass = stackImageHeight === 24 ? "h-[24px]" : "h-[8px]";
 
+  // arXiv: collect highlight texts for cluster search (PRD-0905)
+  const clusterHighlightTexts = useMemo(() => {
+    return highlights
+      .map((h) => h.title || "")
+      .filter(Boolean);
+  }, [highlights]);
+
   const renderHighlight = (highlight: Slide, classNameOverride?: string, forceHover?: boolean) => {
     const isSelected = selectedHighlightIds.includes(highlight.id);
     return (
@@ -246,7 +261,20 @@ export const HighlightCluster: React.FC<HighlightClusterProps> = ({
         className={headerPadding}
       />
       {isExpanded ? (
-        <div className="flex w-full flex-col gap-[8px]">{renderHighlightsList()}</div>
+        <div className="flex w-full flex-col gap-[8px]">
+          {renderHighlightsList()}
+          {onArxivResults && (
+            <div className="pl-[16px] pt-[8px]">
+              <FindRelatedArticlesButton
+                highlightTexts={clusterHighlightTexts}
+                onResults={onArxivResults}
+                onError={onArxivError}
+                variant="outline"
+                size="sm"
+              />
+            </div>
+          )}
+        </div>
       ) : (
         previewHighlight && (
           <div className="flex w-full flex-col items-end">

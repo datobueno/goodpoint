@@ -1,0 +1,134 @@
+{
+  "meta": { "id": "PRD-0904-highlight-source-review", "version": "1.0.0" },
+  "overview": {
+    "problem": "Reviewing highlights lacks a split view with source context and color controls, causing slow navigation.",
+    "solution": "Add a split layout with a highlights list on the left, source panel on the right, a vertical color picker menu between them, and a top-row selected-PDF strip with a 'select then upload' action.",
+    "value": "Faster review of highlights with immediate source context and consistent color filtering."
+  },
+  "users": [
+    {
+      "persona": "Research analyst",
+      "need": "See each highlight in its original source",
+      "benefit": "Fewer context switches and quicker validation"
+    }
+  ],
+  "scope": {
+    "in": [
+      "Split layout: highlights list + source panel",
+      "Highlight selection syncs to source position",
+      "Color picker menu to apply or filter by highlight color",
+      "Top bar selected-PDF strip (pre-upload queue)",
+      "Select-then-upload action to load documents",
+      "Source review view available at /test"
+    ],
+    "out": [
+      "Changes to highlight extraction",
+      "New file formats beyond existing support"
+    ],
+    "deps": []
+  },
+  "slices": {
+    "FE": ["SLC-FE-0904-highlight-source-review"]
+  },
+  "data": {
+    "models": [
+      {
+        "name": "HighlightItem",
+        "fields": {
+          "id": "string",
+          "text": "string",
+          "cluster_id": "string",
+          "cluster_name": "string",
+          "cluster_color": "string",
+          "source_ref": "string"
+        }
+      },
+      {
+        "name": "SourceDocument",
+        "fields": {
+          "id": "string",
+          "title": "string",
+          "content": "string"
+        }
+      }
+    ],
+    "flow": "Select PDFs -> show selected PDFs in top strip -> upload -> load source content -> load highlights list -> select highlight to focus/scroll source."
+  },
+  "ux": {
+    "flows": [
+      {
+        "name": "Upload and view",
+        "steps": [
+          "User clicks select-then-upload",
+          "User chooses a file",
+          "System shows selected PDFs in the top strip",
+          "System uploads and shows loading state",
+          "System renders highlights list and source panel"
+        ],
+        "errors": ["Upload fails", "Unsupported file"]
+      },
+      {
+        "name": "Review highlight",
+        "steps": [
+          "User clicks a highlight item",
+          "System marks it active",
+          "Source panel scrolls to matching location"
+        ]
+      },
+      {
+        "name": "Filter by color",
+        "steps": [
+          "User toggles a color in the vertical picker",
+          "Highlights list updates to matching colors",
+          "Source panel reflects active highlight"
+        ]
+      }
+    ],
+    "states": [
+      "idle (no document)",
+      "loading",
+      "ready",
+      "empty (no highlights)",
+      "error"
+    ]
+  },
+  "open_questions": [
+    {
+      "Q": "Should the top PDF strip allow switching the active source?",
+      "A": ""
+    },
+    {
+      "Q": "Should PDF tiles show thumbnails, initials, or filenames?",
+      "A": ""
+    },
+    {
+      "Q": "Does upload use an existing endpoint?",
+      "A": ""
+    },
+    {
+      "Q": "What fields map a highlight to the source position (page, offsets, or anchors)?",
+      "A": ""
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Large documents cause slow scrolling or render lag",
+      "impact": "medium",
+      "mitigation": "Virtualize source panel or lazy-render pages"
+    }
+  ],
+  "success": {
+    "metrics": [
+      {
+        "metric": "Time to locate a highlight in context",
+        "target": "<= 2 clicks from list to source",
+        "why": "Reduce review friction"
+      },
+      {
+        "metric": "No regressions in /api/highlights consumption",
+        "target": "Existing fields continue to render correctly"
+      }
+    ]
+  },
+  "notes": "Open questions are listed in open_questions."
+}

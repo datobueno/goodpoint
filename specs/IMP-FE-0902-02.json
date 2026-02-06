@@ -1,0 +1,77 @@
+{
+  "agent_mode": "implement",
+  "meta": {
+    "id": "IMP-FE-0902-02",
+    "version": "1.0.0"
+  },
+  "slice_ref": "SLC-FE-0902-routing-base",
+  "constraints": {
+    "no_new_features": true,
+    "minimal_changes_only": true,
+    "stack": "React + Vite + TypeScript"
+  },
+  "deliverable": {
+    "runnable": true,
+    "how_to_test_minutes": 5,
+    "files_report": true
+  },
+  "agent_rules": [
+    "Mount the router provider at the app entrypoint",
+    "Do not add any new routes",
+    "Keep existing ReactDOM root setup"
+  ],
+  "automated_test": {
+    "type": "manual",
+    "file": "manual",
+    "test_function": "manual_check_router_mount",
+    "code": "Manual: run dev server, open / and /?demo=colorpicker, verify both render without errors."
+  },
+  "implementation_pattern": {
+    "pattern_name": "entrypoint_router_mount",
+    "files_to_modify": [
+      "src/main.tsx"
+    ],
+    "code_skeleton": "ReactDOM.createRoot(document.getElementById(\"root\") as HTMLElement).render(\n  <React.StrictMode>\n    <AppRouter />\n  </React.StrictMode>\n);\n",
+    "imports_needed": [
+      "import React from \"react\";",
+      "import ReactDOM from \"react-dom/client\";",
+      "import { AppRouter } from \"./router\";"
+    ]
+  },
+  "validation_checklist": {
+    "before_commit": [
+      "main.tsx mounts AppRouter",
+      "Root UI renders normally",
+      "Demo param still works"
+    ],
+    "acceptance_criteria": [
+      "Router is mounted at root",
+      "No visible regressions in UI"
+    ]
+  },
+  "change_constraints": {
+    "files_to_modify": [
+      "src/main.tsx"
+    ],
+    "functions_to_modify": [],
+    "do_not_touch": [
+      "app.py",
+      "generated/",
+      "temp_pdfs/"
+    ]
+  },
+  "io_examples": [
+    {
+      "scenario": "App entrypoint mounts router",
+      "input": {
+        "file": "src/main.tsx"
+      },
+      "expected_output": {
+        "status": 200,
+        "body": {
+          "mount": "AppRouter"
+        }
+      }
+    }
+  ]
+}

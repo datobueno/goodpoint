@@ -1,0 +1,121 @@
+{
+  "agent_mode": "plan",
+  "meta": {
+    "id": "SLC-FE-0904-highlight-source-review",
+    "version": "1.0.0",
+    "name": "Highlight source review split view"
+  },
+  "sequence": 904,
+  "single_responsibility": "Match the sketch by aligning the split view, color controls, and upload action in the source review UI.",
+  "refs": {},
+  "implementation_breakdown": {
+    "strategy": "Introduce a compact PDF selection strip, place it in a top row above the split view, and reuse existing highlight state and filtering logic.",
+    "atomic_tasks": [
+      {
+        "sequence": 1,
+        "id": "IMP-FE-0904-01",
+        "task": "Create a PdfSelectionStrip component to render selected PDFs and the select-then-upload action",
+        "files": ["src/components/PdfSelectionStrip.tsx"],
+        "why_atomic": "Introduces a dedicated UI piece for the top PDF strip without changing view layout logic.",
+        "details": {
+          "props": ["files", "onSelectFiles", "onUpload", "isUploading", "onRemoveFile"],
+          "behavior": "Render square tiles for selected PDFs and a right-aligned action button."
+        }
+      },
+      {
+        "sequence": 2,
+        "id": "IMP-FE-0904-02",
+        "task": "Restructure SourceContentView to add the top PDF strip and place the color picker between list and source",
+        "files": ["src/views/SourceContentView.tsx"],
+        "why_atomic": "Applies the sketch layout changes and wires the new PDF strip in one view file.",
+        "depends_on": ["IMP-FE-0904-01"],
+        "details": {
+          "layout": "Top row (PDF strip), below it left highlights list, center vertical color menu, right source panel.",
+          "selection": "Keep existing highlight-to-source scroll sync."
+        }
+      },
+      {
+        "sequence": 3,
+        "id": "IMP-FE-0904-03",
+        "task": "Update App to render SourceContentView on /test and pass PDF selection state and upload handlers",
+        "files": ["src/App.tsx"],
+        "why_atomic": "Updates routing and prop wiring in one file without touching other components.",
+        "depends_on": ["IMP-FE-0904-02"],
+        "details": {
+          "props": ["pdfFiles", "onSelectFiles", "onProcessPdfs", "uploadStatus"],
+          "behavior": "Reuse existing pdfFiles state and upload flow; source view is shown at /test."
+        }
+      }
+    ]
+  },
+  "touchpoints": {
+    "screens": ["SourceContentView"],
+    "components": [
+      "PdfSelectionStrip",
+      "SourceContentToolbar",
+      "ColorPickerFilter",
+      "ContentList",
+      "SourceTextPanel"
+    ],
+    "routes": ["/test"]
+  },
+  "data_changes": {
+    "entities_touched": ["Highlight", "SourceDocument"],
+    "migrations_needed": false
+  },
+  "dependencies_impact": {
+    "new_libraries": [],
+    "library_rationale": "No new libraries; reuse existing components and Tailwind utilities."
+  },
+  "files_impact": {
+    "files_to_modify": [
+      "src/views/SourceContentView.tsx",
+      "src/App.tsx"
+    ],
+    "files_to_create": ["src/components/PdfSelectionStrip.tsx"]
+  },
+  "execution_constraints": {
+    "no_code_changes": true
+  },
+  "open_questions": [
+    {
+      "Q": "Should clicking a PDF tile switch the active source, or is it display-only?",
+      "A": "It's just display-only of the pdfs, not a filter"
+    },
+    {
+      "Q": "Should PDF tiles show thumbnails, initials, or filenames?",
+      "A": "For now use a doc icon form lucide"
+    },
+    {
+      "Q": "Is the upload action using the existing PDF upload flow in App, or should it open a new dialog in the source view?",
+      "A": "No dialog, just the upload flow in App"
+    },
+    {
+      "Q": "What is the preferred anchor for scroll positioning (page+line, text match, or highlight_parts)?",
+      "A": "when a highlight item is active, scroll to the source panel to the highlight part of the source text. With smooth scroll behavior."
+    }
+  ],
+  "risks": [
+    "Repositioning the color picker may reduce available width for the source panel on smaller screens.",
+    "The top PDF strip may crowd the layout on mobile unless it scrolls horizontally."
+  ],
+  "five_minute_test": {
+    "setup": [
+      "Open app with highlights loaded",
+      "Navigate to /test"
+    ],
+    "steps": [
+      "Select PDFs and confirm they appear in the top strip",
+      "Select a highlight item",
+      "Observe source panel scroll behavior",
+      "Trigger upload action"
+    ],
+    "expected": [
+      "Selected PDFs are visible as tiles in the top strip",
+      "Active highlight is visibly selected",
+      "Source panel scrolls to the highlight context",
+      "Upload action opens file chooser or existing upload flow"
+    ]
+  },
+  "final_agent_statement": "Todo claro. Validado para implementar"
+}

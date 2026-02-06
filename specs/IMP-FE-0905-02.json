@@ -1,0 +1,109 @@
+{
+  "agent_mode": "implement",
+  "meta": {
+    "id": "IMP-FE-0905-02",
+    "version": "1.0.0"
+  },
+  "slice_ref": "PRD-0905-arxiv-related-articles",
+  "dependencies": ["IMP-FE-0905-01", "IMP-BE-0905-01"],
+  "constraints": {
+    "no_new_features": false,
+    "minimal_changes_only": false,
+    "stack": "React, TypeScript, shadcn/ui"
+  },
+  "deliverable": {
+    "runnable": true,
+    "how_to_test_minutes": 5,
+    "files_report": true
+  },
+  "agent_rules": [
+    "Follow PRD-0905-arxiv-related-articles and its answered questions.",
+    "Create a new component `ArxivResultsPanel.tsx` to display the list of papers.",
+    "This panel should be integrated into `SpaceView.tsx`.",
+    "The panel must display the title, abstract (truncated to 150 words with expand), authors, and keywords for each paper.",
+    "The panel should display a 'Skeleton' loading state while the API call is in progress.",
+    "It should display a specific message if no results are found.",
+    "API errors should be handled via a toast notification, as per the PRD answers."
+  ],
+  "automated_test": {
+    "type": "manual",
+    "description": "Create Storybook stories for the `ArxivResultsPanel` component showcasing its different states: loading (skeleton), with results, and no results."
+  },
+  "implementation_pattern": {
+    "pattern_name": "results_display_panel_with_states",
+    "files_to_create": [
+      "src/components/ArxivResultsPanel.tsx"
+    ],
+    "files_to_modify": [
+      "src/views/SpaceView.tsx"
+    ],
+    "code_skeleton": {
+      "src/components/ArxivResultsPanel.tsx": "export const ArxivResultsPanel = ({ papers, isLoading }) => {
+  if (isLoading) { return <Skeleton ... />; }
+  if (papers.length === 0) { return <p>No relevant matches found...</p>; }
+  return ( <div>{papers.map(paper => ...)}</div> );
+};",
+      "src/views/SpaceView.tsx": "// ... state for papers and isLoading
+// ... in JSX
+<ArxivResultsPanel papers={papers} isLoading={isLoading} />"
+    },
+    "imports_needed": [
+      "import { ArxivResultsPanel } from '@/components/ArxivResultsPanel';",
+      "import { useToast } from '@/components/ui/use-toast';"
+    ]
+  },
+  "validation_checklist": {
+    "before_commit": [
+      "The `ArxivResultsPanel` is correctly placed in `SpaceView`.",
+      "A skeleton loader is shown during the API call.",
+      "The panel correctly renders a list of 5 papers on API success.",
+      "Each paper displays a title, truncated abstract, authors, and keywords.",
+      "Clicking the abstract's 'expand' button reveals the full text.",
+      "A 'No relevant matches found...' message is shown for empty results.",
+      "An error toast is displayed on API failure."
+    ],
+    "acceptance_criteria": [
+      "The component's design aligns with the project's existing style (shadcn/ui).",
+      "State transitions (loading -> results/error) are handled correctly.",
+      "Interaction (clicking title, copying abstract) works as defined in the PRD."
+    ]
+  },
+  "change_constraints": {
+    "files_to_create": [
+      "src/components/ArxivResultsPanel.tsx"
+    ],
+    "files_to_modify": [
+      "src/views/SpaceView.tsx"
+    ],
+    "do_not_touch": [
+      "app.py",
+      "services/"
+    ]
+  },
+  "io_examples": [
+    {
+      "scenario": "Displaying results after a successful API call",
+      "input": {
+        "props": {
+          "isLoading": false,
+          "papers": "[{...paper_object...}, {...}]"
+        }
+      },
+      "expected_output": {
+        "rendered_component": "A panel showing a list of papers with their details."
+      }
+    },
+    {
+      "scenario": "Displaying the loading state",
+      "input": {
+        "props": {
+          "isLoading": true,
+          "papers": "[]"
+        }
+      },
+      "expected_output": {
+        "rendered_component": "A skeleton loader component."
+      }
+    }
+  ]
+}

@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertCircle, FileSpreadsheet, Sparkles } from "lucide-react";
+import { AlertCircle, FileSpreadsheet } from "lucide-react";
 import { Slide } from "../types";
 import { cn } from "../lib/utils";
 import { HighlightMatchesCard } from "./HighlightMatchesCard";
 import { mapColorToHex } from "../lib/colorMap";
 import { ColorPickerFilter } from "./ColorPickerFilter";
 import { HighlightsSearchPanel } from "./HighlightsSearchPanel";
-import { PdfUploadBar } from "./PdfUploadBar";
+import { PdfSelectionStrip } from "./PdfSelectionStrip";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
@@ -118,6 +118,30 @@ export const SlidesBoard: React.FC<SlidesBoardProps> = ({
   const [pendingHighlightId, setPendingHighlightId] = useState<string | null>(null);
   const searchCloseTimeoutRef = React.useRef<number | null>(null);
   const [groupedOffset, setGroupedOffset] = useState(0);
+  const handlePdfSelect = React.useCallback(
+    (files: File[]) => {
+      onPdfError(null);
+      onPdfFilesSelected(files);
+    },
+    [onPdfError, onPdfFilesSelected]
+  );
+  const handlePdfUpload = React.useCallback(() => {
+    if (onRetryPdfs) {
+      onRetryPdfs();
+      return;
+    }
+    onProcessPdfs();
+  }, [onRetryPdfs, onProcessPdfs]);
+  const handleRemovePdf = React.useCallback(
+    (index: number) => {
+      const nextFiles = pdfFiles.filter((_, idx) => idx !== index);
+      onPdfFilesSelected(nextFiles);
+      if (!nextFiles.length) {
+        onPdfError(null);
+      }
+    },
+    [pdfFiles, onPdfFilesSelected, onPdfError]
+  );
   const [groupedMaxHeight, setGroupedMaxHeight] = useState<number | null>(null);
   const [groupedPaddingBottom, setGroupedPaddingBottom] = useState<number>(0);
   const [isAnimating, setIsAnimating] = useState(false);
@@ -128,9 +152,8 @@ export const SlidesBoard: React.FC<SlidesBoardProps> = ({
 
   const recentSpaces = useMemo(() => {
     if (!spaces.length) return [];
-    return spaces
-      .filter((space) => (typeof space.count === "number" ? space.count : 0) > 0)
-      .slice(0, 6);
+    // Show all spaces (not just those with highlights)
+    return spaces.slice(0, 6);
   }, [spaces]);
   const spacesRowVariant = recentSpaces.length > 3 ? "full" : "filled";
   const spacesRow = spacesRowVariant === "full" ? recentSpaces : recentSpaces.slice(0, 3);
@@ -648,23 +671,24 @@ export const SlidesBoard: React.FC<SlidesBoardProps> = ({
         onMouseLeave={() => setHoveredCardIndex(null)}
       >
         <div ref={columnsRef} className="flex flex-col gap-6 lg:col-span-7">
-          <header className="space-y-2">
-            <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.3em] text-muted-foreground">
-              <Sparkles className="h-4 w-4 text-primary" />
-              <span>KeySlides · Procesar PDFs y filtrar highlights</span>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <h1 className="text-3xl font-semibold leading-tight sm:text-4xl">Highlights → Deck instantánea</h1>
-                <p className="text-sm text-muted-foreground">
-                  Sube tus PDFs con subrayados. Detecta colores, edita nombres, filtra y lista highlights.
-                </p>
+          <div className="space-y-3">
+            <PdfSelectionStrip
+              files={pdfFiles}
+              onSelectFiles={handlePdfSelect}
+              onUpload={handlePdfUpload}
+              isUploading={isImporting}
+              onRemoveFile={handleRemovePdf}
+            />
+            {(pdfError || importError) && (
+              <div className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                <AlertCircle className="mt-0.5 h-4 w-4" />
+                <div>
+                  <p className="font-semibold">No se pudo importar.</p>
+                  <p>{importError || pdfError}</p>
+                </div>
               </div>
-              <Badge variant="secondary" className="self-start rounded-full">
-                Flujo básico · PDFs y filtros
-              </Badge>
-            </div>
-          </header>
+            )}
+          </div>
           <div className="flex flex-col gap-2">
             <p
               className="w-[240px] text-[12px] font-medium leading-[16px] text-black"
@@ -680,24 +704,6 @@ export const SlidesBoard: React.FC<SlidesBoardProps> = ({
               rowClassName="w-full"
             />
           </div>
-          <PdfUploadBar
-            selectedFiles={pdfFiles}
-            onFilesSelected={onPdfFilesSelected}
-            onError={onPdfError}
-            onProcess={onProcessPdfs}
-            onRetry={onRetryPdfs}
-            isProcessing={isImporting}
-            errorText={pdfError}
-          />
-          {importError && (
-            <div className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              <AlertCircle className="mt-0.5 h-4 w-4" />
-              <div>
-                <p className="font-semibold">No se pudo importar.</p>
-                <p>{importError}</p>
-              </div>
-            </div>
-          )}
           <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             <div>
               <h2 className="text-xl font-semibold">Highlights detectados</h2>

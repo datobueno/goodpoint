@@ -1,0 +1,101 @@
+{
+  "agent_mode": "implement",
+  "meta": {
+    "id": "IMP-BE-0905-02",
+    "version": "1.0.0"
+  },
+  "slice_ref": "PRD-0905-arxiv-related-articles",
+  "constraints": {
+    "no_new_features": false,
+    "minimal_changes_only": false,
+    "stack": "Python FastAPI"
+  },
+  "deliverable": {
+    "runnable": true,
+    "how_to_test_minutes": 5,
+    "files_report": true
+  },
+  "agent_rules": [
+    "Follow PRD-0905-arxiv-related-articles only.",
+    "Modify the `/api/arxiv/related-articles` endpoint to also accept a `cluster_id`.",
+    "If `cluster_id` is provided, use `highlight_service` to fetch all highlight texts for that cluster.",
+    "The existing functionality of accepting a list of 'texts' must be preserved.",
+    "Use the same Phi-4 and arXiv services to get the related papers.",
+    "Implement a 24-hour cache for cluster-based results using the `cluster_id` as the key."
+  ],
+  "automated_test": {
+    "type": "curl",
+    "file": "manual",
+    "test_function": "curl_related_highlights_by_cluster",
+    "code": "curl -X POST -H "Content-Type: application/json" -d '{"cluster_id": "some-cluster-id-123"}' http://localhost:8000/api/arxiv/related-articles"
+  },
+  "implementation_pattern": {
+    "pattern_name": "endpoint_modification_for_cluster_search",
+    "files_to_modify": [
+      "app.py",
+      "services/arxiv_service.py"
+    ],
+    "code_skeleton": {
+      "app.py": "if request.cluster_id:
+    texts = highlight_service.get_texts_for_cluster(request.cluster_id)
+    # ... proceed with arxiv search using these texts",
+      "services/highlight_service.py": "class HighlightService:
+    def get_texts_for_cluster(self, cluster_id: str) -> list[str]:
+        # ... database logic to get highlight texts for a given cluster_id"
+    },
+    "imports_needed": [
+      "from services.highlight_service import HighlightService"
+    ]
+  },
+  "validation_checklist": {
+    "before_commit": [
+      "Endpoint returns a 200 status with a valid `cluster_id`.",
+      "Endpoint still works correctly when a list of `texts` is provided.",
+      "Endpoint returns 404 if a non-existent `cluster_id` is provided.",
+      "A test is added to confirm `highlight_service` correctly fetches texts for a cluster."
+    ],
+    "acceptance_criteria": [
+      "The returned papers are relevant to the highlights within the specified cluster.",
+      "The cache key for cluster-based searches is the `cluster_id`."
+    ]
+  },
+  "change_constraints": {
+    "files_to_modify": [
+      "app.py",
+      "services/highlight_service.py"
+    ],
+    "functions_to_create": [
+      "get_texts_for_cluster"
+    ],
+    "functions_to_modify": [
+      "get_related_articles"
+    ],
+    "do_not_touch": [
+      "src/"
+    ]
+  },
+  "io_examples": [
+    {
+      "scenario": "Fetch related papers for a specific cluster",
+      "input": {
+        "request": "POST /api/arxiv/related-articles",
+        "headers": { "Content-Type": "application/json" },
+        "body": {
+          "cluster_id": "cluster-abc-123"
+        }
+      },
+      "expected_output": {
+        "status": 200,
+        "body": [
+          {
+            "title": "A Study on Clustered Data Analysis",
+            "abstract": "...",
+            "authors": ["Jane Doe", "..."],
+            "keywords": ["Clustering", "Data Analysis"],
+            "url": "https://arxiv.org/abs/2101.00123"
+          }
+        ]
+      }
+    }
+  ]
+}

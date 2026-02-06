@@ -3,13 +3,30 @@
  * Replaces 1113-line App.tsx with ~200 lines
  */
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { FileText, Files } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { SlidesBoard } from "./components/SlidesBoard";
 import { SourceContentView } from "./views/SourceContentView";
 import { OverviewView } from "./views/OverviewView";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSkeleton,
+  SidebarProvider,
+  SidebarTrigger
+} from "./components/ui/sidebar";
 import { useHighlights, usePdfUpload } from "./hooks";
+import { fetchSourceList } from "./lib/api";
 import { mapColorToHex, createSlide } from "./lib/utils";
-import type { Slide, HighlightCluster } from "./types";
+import type { Slide, HighlightCluster, SourceListItem } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
 
@@ -33,6 +50,9 @@ function AppRefactored() {
 
   // ========== Local State ==========
   const [slides, setSlides] = useState<Slide[]>([]);
+  const [sources, setSources] = useState<SourceListItem[]>([]);
+  const [sourcesLoading, setSourcesLoading] = useState(false);
+  const [sourcesError, setSourcesError] = useState<string | null>(null);
   const [pdfFiles, setPdfFiles] = useState<File[]>([]);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [uploadedPdfHash, setUploadedPdfHash] = useState<string | null>(null);
@@ -70,11 +90,77 @@ function AppRefactored() {
     }
   }, [loadHighlights]);
 
+  const fetchSources = useCallback(async () => {
+    setSourcesLoading(true);
+    setSourcesError(null);
+    try {
+      const data = await fetchSourceList();
+      const items = Array.isArray(data?.sources) ? data.sources : [];
+      const normalized = items
+        .map((item) => ({
+          pdf_hash: item.pdf_hash ?? null,
+          source: String(item.source || "").trim(),
+          highlight_count: Number(item.highlight_count || 0)
+        }))
+        .filter((item) => item.source && item.pdf_hash);
+      setSources(normalized);
+    } catch (err) {
+      setSources([]);
+      setSourcesError(err instanceof Error ? err.message : "Error cargando sources");
+    } finally {
+      setSourcesLoading(false);
+    }
+  }, []);
+
+  // Store space assignments to apply after slides load
+  const [spaceAssignments, setSpaceAssignments] = useState<Record<string, string[]>>({});
+
+  // Fetch spaces from backend
+  const fetchSpaces = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/spaces`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.spaces) {
+        const spacesData = data.spaces.map((s: any) => ({
+          id: s.id,
+          name: s.name,
+          count: s.count || 0
+        }));
+        setSpaces(spacesData);
+        
+        // Fetch highlight assignments for each space
+        const assignments: Record<string, string[]> = {};
+        for (const space of spacesData) {
+          try {
+            const assignRes = await fetch(`${API_BASE}/api/spaces/${space.id}/highlights`);
+            if (!assignRes.ok) continue;
+            const assignData = await assignRes.json();
+            const highlightIds = assignData.highlight_ids || [];
+            if (highlightIds.length > 0) {
+              assignments[space.id] = highlightIds;
+            }
+          } catch (err) {
+            console.warn(`[App] Failed to fetch highlights for space ${space.id}:`, err);
+          }
+        }
+        setSpaceAssignments(assignments);
+      }
+    } catch (err) {
+      console.warn("[App] Failed to fetch spaces:", err);
+    }
+  }, []);
+
   // ========== Effects ==========
   useEffect(() => {
-    if (isTestRoute) return;
+    if (isTestRoute) {
+      fetchSources();
+      return;
+    }
     fetchHighlights();
-  }, [fetchHighlights, isTestRoute]);
+    fetchSpaces();
+    fetchSources();
+  }, [fetchHighlights, fetchSpaces, fetchSources, isTestRoute]);
 
   useEffect(() => {
     if (!isTestRoute) return;
@@ -107,6 +193,35 @@ function AppRefactored() {
       setSlides(newSlides);
     }
   }, [highlights]);
+
+  // Apply space assignments to slides after both are loaded
+  useEffect(() => {
+    if (!slides.length || !Object.keys(spaceAssignments).length) return;
+    
+    // Check if any slides need updating
+    const needsUpdate = Object.entries(spaceAssignments).some(([spaceId, highlightIds]) =>
+      highlightIds.some(hId => {
+        const slide = slides.find(s => s.id === hId);
+        return slide && !slide.spaceIds?.includes(spaceId);
+      })
+    );
+    
+    if (!needsUpdate) return;
+    
+    setSlides(prev => prev.map(slide => {
+      const slideSpaceIds: string[] = [];
+      Object.entries(spaceAssignments).forEach(([spaceId, highlightIds]) => {
+        if (highlightIds.includes(slide.id)) {
+          slideSpaceIds.push(spaceId);
+        }
+      });
+      if (!slideSpaceIds.length) return slide;
+      const currentSpaceIds = slide.spaceIds || [];
+      const newSpaceIds = [...new Set([...currentSpaceIds, ...slideSpaceIds])];
+      if (newSpaceIds.length === currentSpaceIds.length) return slide;
+      return { ...slide, spaceIds: newSpaceIds };
+    }));
+  }, [slides.length, spaceAssignments]);
 
   // ========== Handlers ==========
   const handleProcessPdfs = useCallback(async () => {
@@ -141,6 +256,7 @@ function AppRefactored() {
       }
       
       await fetchHighlights();
+      await fetchSources();
       toast.success("PDFs procesados correctamente");
       setPdfFiles([]);
       setPdfError(null);
@@ -149,7 +265,7 @@ function AppRefactored() {
       setPdfError(message);
       toast.error(message);
     }
-  }, [pdfFiles, uploadPdfs, fetchHighlights]);
+  }, [pdfFiles, uploadPdfs, fetchHighlights, fetchSources]);
 
   const handlePdfFilesSelected = useCallback((files: File[]) => {
     setPdfFiles(files);
@@ -185,6 +301,31 @@ function AppRefactored() {
     }
     handleCloseSourceView();
   }, [handleCloseSourceView, isTestRoute]);
+
+  const handleSelectAllSources = useCallback(() => {
+    if (forceSourceView) {
+      setForceSourceView(false);
+    }
+    setSourceView(null);
+  }, [forceSourceView]);
+
+  const handleSelectSource = useCallback(
+    (source: SourceListItem) => {
+      if (!source.pdf_hash) {
+        handleSelectAllSources();
+        return;
+      }
+      if (forceSourceView) {
+        setForceSourceView(false);
+      }
+      setSourceView({
+        highlightId: null,
+        sourceKey: source.source,
+        pdfHash: source.pdf_hash
+      });
+    },
+    [forceSourceView, handleSelectAllSources]
+  );
 
   const testSourceView = useMemo<SourceViewState | null>(() => {
     if (!isTestRoute) return null;
@@ -224,6 +365,9 @@ function AppRefactored() {
     };
   }, [demoSlides, forceSourceView, isTestRoute, sourceView, testSourceView]);
 
+  const activeSourceHash = resolvedSourceView?.pdfHash ?? null;
+  const isAllSourcesActive = !resolvedSourceView;
+
   const handleDelete = useCallback((id: string) => {
     setSlides(prev => prev.filter(s => s.id !== id));
   }, []);
@@ -251,6 +395,11 @@ function AppRefactored() {
       return newSlides;
     });
   }, []);
+
+  const handleRefreshHighlights = useCallback(() => {
+    void fetchHighlights();
+    void fetchSources();
+  }, [fetchHighlights, fetchSources]);
 
   const handleDownloadExcel = useCallback(async () => {
     try {
@@ -287,18 +436,50 @@ function AppRefactored() {
     }
   }, []);
 
-  const handleCreateSpace = useCallback(async (name: string) => {
-    const newSpace = {
-      id: `space-${Date.now()}`,
-      name,
-      count: 0
-    };
-    setSpaces(prev => [...prev, newSpace]);
-    toast.success(`Space "${name}" creado`);
+  const handleCreateSpace = useCallback(async (name?: string) => {
+    const spaceName = name?.trim() || undefined;
+    try {
+      // Call backend to create space and get the proper ID
+      const res = await fetch(`${API_BASE}/api/spaces`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: spaceName })
+      });
+      if (!res.ok) {
+        throw new Error("Failed to create space");
+      }
+      const newSpace = await res.json();
+      const spaceId = newSpace.id;
+      const finalName = newSpace.name;
+      
+      setSpaces(prev => [...prev, { id: spaceId, name: finalName, count: 0 }]);
+      toast.success(`Space "${finalName}" created`, {
+        action: {
+          label: "Go to space",
+          onClick: () => {
+            setActiveSpaceId(spaceId);
+            setSourceView({
+              highlightId: null,
+              sourceKey: `space:${spaceId}`,
+              pdfHash: undefined
+            });
+          }
+        }
+      });
+    } catch (err) {
+      console.error("[App] Failed to create space:", err);
+      toast.error("Failed to create space");
+    }
   }, []);
 
-  const handleSelectSpace = useCallback((spaceId: string | null) => {
+  const handleSelectSpace = useCallback((spaceId: string) => {
+    // Open a view showing the space's highlights
     setActiveSpaceId(spaceId);
+    setSourceView({
+      highlightId: null,
+      sourceKey: `space:${spaceId}`,
+      pdfHash: undefined
+    });
   }, []);
 
   const handleCreateCluster = useCallback(
@@ -372,9 +553,17 @@ function AppRefactored() {
     );
   }, []);
 
-  const handleMoveToSpace = useCallback((highlightId: string, spaceId: string) => {
-    // Implementation would call API
-    toast.success("Highlight movido");
+  const handleMoveToSpace = useCallback((spaceId: string, highlightIds: string[]) => {
+    // Update slides to include this space in their spaceIds
+    // (counts are computed automatically in spacesWithCounts)
+    setSlides((prev) =>
+      prev.map((slide) => {
+        if (!highlightIds.includes(slide.id)) return slide;
+        const currentSpaceIds = slide.spaceIds || [];
+        if (currentSpaceIds.includes(spaceId)) return slide;
+        return { ...slide, spaceIds: [...currentSpaceIds, spaceId] };
+      })
+    );
   }, []);
 
   const handleCreateHighlight = useCallback(async (data: any) => {
@@ -407,6 +596,11 @@ function AppRefactored() {
     if (resolvedSourceView.pdfHash) {
       return sourceItems.filter((h) => h.pdf_hash === resolvedSourceView.pdfHash);
     }
+    // Space view - show highlights that belong to this space
+    if (resolvedSourceView.sourceKey?.startsWith("space:")) {
+      const spaceId = resolvedSourceView.sourceKey.replace("space:", "");
+      return sourceItems.filter((h) => h.spaceIds?.includes(spaceId));
+    }
     if (resolvedSourceView.sourceKey === "all") {
       return sourceItems;
     }
@@ -423,76 +617,155 @@ function AppRefactored() {
     return localClusters;
   }, [localClusters]);
 
+  // Compute space counts from slides to ensure accuracy
+  const spacesWithCounts = useMemo(() => {
+    return spaces.map((space) => {
+      const count = slides.filter((slide) => slide.spaceIds?.includes(space.id)).length;
+      return { ...space, count };
+    });
+  }, [spaces, slides]);
+
+  // Determine if this is a space view and get the space name
+  const isSpaceView = resolvedSourceView?.sourceKey?.startsWith("space:");
+  const activeSpace = useMemo(() => {
+    if (!isSpaceView || !resolvedSourceView?.sourceKey) return null;
+    const spaceId = resolvedSourceView.sourceKey.replace("space:", "");
+    return spacesWithCounts.find(s => s.id === spaceId) ?? null;
+  }, [isSpaceView, resolvedSourceView?.sourceKey, spacesWithCounts]);
+
   // ========== Render ==========
   return (
-    <>
-      <Toaster />
-      {resolvedSourceView ? (
-        <SourceContentView
-          apiBase={API_BASE}
-          highlights={sourceHighlights}
-          activeHighlightId={resolvedSourceView.highlightId}
-          uploadedPdfHash={uploadedPdfHash}
-          onClose={handleCloseSourcePanel}
-          onHighlightColorChange={handleUpdateColorHex}
-          onCreateHighlight={handleCreateHighlight}
-          selectedColor={selectedFilter}
-          onSelectedColorChange={setSelectedFilter}
-          documentColors={documentColorOptions}
-          systemColors={systemColors}
-          pdfFiles={pdfFiles}
-          onSelectFiles={handlePdfFilesSelected}
-          onProcessPdfs={handleProcessPdfs}
-          isPdfProcessing={isPdfProcessing}
-          spaces={spaces}
-          clusters={resolvedClusters}
-          onMoveToSpace={handleMoveToSpace}
-          onCreateSpace={handleCreateSpace}
-          onCreateCluster={handleCreateCluster}
-          onCreateClusterWithHighlights={handleLocalCreateClusterWithHighlights}
-          onAssignHighlightToCluster={handleLocalAssignHighlights}
-          onRemoveHighlightFromCluster={handleLocalRemoveHighlights}
-          onRefreshClusters={undefined}
-          onRefreshHighlights={fetchHighlights}
-        />
-      ) : (
-        <OverviewView>
-          <SlidesBoard
-            slides={visibleSlides}
+    <SidebarProvider defaultOpen>
+      <Sidebar collapsible="icon">
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupLabel>Sources</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={isAllSourcesActive}
+                    tooltip="Todos"
+                    onClick={handleSelectAllSources}
+                  >
+                    <Files />
+                    <span>Todos</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                {sourcesLoading ? (
+                  <>
+                    {Array.from({ length: 4 }).map((_, index) => (
+                      <SidebarMenuItem key={`source-skeleton-${index}`}>
+                        <SidebarMenuSkeleton showIcon />
+                      </SidebarMenuItem>
+                    ))}
+                  </>
+                ) : sources.length ? (
+                  sources.map((source) => (
+                    <SidebarMenuItem key={source.pdf_hash || source.source}>
+                      <SidebarMenuButton
+                        isActive={activeSourceHash === source.pdf_hash}
+                        tooltip={source.source}
+                        onClick={() => handleSelectSource(source)}
+                      >
+                        <FileText />
+                        <span>{source.source}</span>
+                      </SidebarMenuButton>
+                      <SidebarMenuBadge>{source.highlight_count}</SidebarMenuBadge>
+                    </SidebarMenuItem>
+                  ))
+                ) : (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton disabled tooltip="Sin sources">
+                      <FileText />
+                      <span>Sin sources</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
+              </SidebarMenu>
+              {sourcesError ? (
+                <div className="px-2 text-xs text-muted-foreground">{sourcesError}</div>
+              ) : null}
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
+      </Sidebar>
+      <SidebarInset>
+        <div className="flex h-12 items-center gap-2 border-b border-border/60 px-4">
+          <SidebarTrigger />
+          <span className="text-xs text-muted-foreground">Fuentes</span>
+        </div>
+        <Toaster />
+        {resolvedSourceView ? (
+          <SourceContentView
             apiBase={API_BASE}
-            pdfFiles={pdfFiles}
-            pdfError={pdfError}
-            onDelete={handleDelete}
-            onUpdateTitle={handleUpdateTitle}
-            onUpdateColor={handleUpdateColor}
-            onUpdateColorHex={handleUpdateColorHex}
-            onReorder={handleReorder}
-            onMagicClick={(slide) => handleMagicClick(slide.id)}
-            onDownloadExcel={handleDownloadExcel}
-            canDownloadExcel={canDownloadExcel}
-            isExcelDownloading={false}
-            excelError={null}
-            magicStatuses={magicStatuses}
-            onPdfFilesSelected={handlePdfFilesSelected}
-            onPdfError={handlePdfError}
-            onProcessPdfs={handleProcessPdfs}
-            onRetryPdfs={!isPdfProcessing && pdfFiles.length > 0 ? handleProcessPdfs : undefined}
-            importError={null}
-            isImporting={isPdfProcessing}
-            isLoading={isPdfProcessing}
-            availableColors={documentColorOptions}
+            highlights={sourceHighlights}
+            activeHighlightId={resolvedSourceView.highlightId}
+            uploadedPdfHash={uploadedPdfHash}
+            onClose={handleCloseSourcePanel}
+            onHighlightColorChange={handleUpdateColorHex}
+            onCreateHighlight={handleCreateHighlight}
+            selectedColor={selectedFilter}
+            onSelectedColorChange={setSelectedFilter}
             documentColors={documentColorOptions}
             systemColors={systemColors}
-            selectedFilter={selectedFilter}
-            onSelectedFilterChange={setSelectedFilter}
-            onOpenSourceView={handleOpenSourceView}
-            spaces={spaces}
-            onSelectSpace={handleSelectSpace}
+            pdfFiles={pdfFiles}
+            onSelectFiles={handlePdfFilesSelected}
+            onProcessPdfs={handleProcessPdfs}
+            isPdfProcessing={isPdfProcessing}
+            spaces={spacesWithCounts}
+            clusters={resolvedClusters}
+            onMoveToSpace={handleMoveToSpace}
             onCreateSpace={handleCreateSpace}
+            onCreateCluster={handleCreateCluster}
+            onCreateClusterWithHighlights={handleLocalCreateClusterWithHighlights}
+            onAssignHighlightToCluster={handleLocalAssignHighlights}
+            headerTitle={activeSpace?.name}
+            hideSourcePanel={isSpaceView}
+            onRemoveHighlightFromCluster={handleLocalRemoveHighlights}
+            onRefreshClusters={undefined}
+            onRefreshHighlights={handleRefreshHighlights}
+            onNavigateToSpace={handleSelectSpace}
           />
-        </OverviewView>
-      )}
-    </>
+        ) : (
+          <OverviewView>
+            <SlidesBoard
+              slides={visibleSlides}
+              apiBase={API_BASE}
+              pdfFiles={pdfFiles}
+              pdfError={pdfError}
+              onDelete={handleDelete}
+              onUpdateTitle={handleUpdateTitle}
+              onUpdateColor={handleUpdateColor}
+              onUpdateColorHex={handleUpdateColorHex}
+              onReorder={handleReorder}
+              onMagicClick={(slide) => handleMagicClick(slide.id)}
+              onDownloadExcel={handleDownloadExcel}
+              canDownloadExcel={canDownloadExcel}
+              isExcelDownloading={false}
+              excelError={null}
+              magicStatuses={magicStatuses}
+              onPdfFilesSelected={handlePdfFilesSelected}
+              onPdfError={handlePdfError}
+              onProcessPdfs={handleProcessPdfs}
+              onRetryPdfs={!isPdfProcessing && pdfFiles.length > 0 ? handleProcessPdfs : undefined}
+              importError={null}
+              isImporting={isPdfProcessing}
+              isLoading={isPdfProcessing}
+              availableColors={documentColorOptions}
+              documentColors={documentColorOptions}
+              systemColors={systemColors}
+              selectedFilter={selectedFilter}
+              onSelectedFilterChange={setSelectedFilter}
+              onOpenSourceView={handleOpenSourceView}
+              spaces={spacesWithCounts}
+              onSelectSpace={handleSelectSpace}
+              onCreateSpace={handleCreateSpace}
+            />
+          </OverviewView>
+        )}
+      </SidebarInset>
+    </SidebarProvider>
   );
 }
 

@@ -1,0 +1,99 @@
+{
+  "agent_mode": "plan",
+  "meta": {
+    "id": "SLC-FE-0902-routing-base",
+    "version": "1.0.1",
+    "name": "Routing base (no routes)"
+  },
+  "sequence": 902,
+  "single_responsibility": "Introduce a client-side router provider without adding new routes, keeping the app mounted at /.",
+  "refs": {
+    "prd": "PRD-0902-routing-subpages"
+  },
+  "implementation_breakdown": {
+    "strategy": "Create a minimal router config that maps only the root path to the existing App, and mount it in the entrypoint without changing current UI behavior.",
+    "atomic_tasks": [
+      {
+        "sequence": 1,
+        "id": "IMP-FE-0902-01",
+        "task": "Create a router config with a single root route that preserves the current demo query-param behavior.",
+        "files": [
+          "src/router.tsx"
+        ],
+        "why_atomic": "Defines the router entrypoint without changing the existing UI behavior.",
+        "depends_on": []
+      },
+      {
+        "sequence": 2,
+        "id": "IMP-FE-0902-02",
+        "task": "Mount the router provider in the app entrypoint.",
+        "files": [
+          "src/main.tsx"
+        ],
+        "why_atomic": "Wires the router into the runtime without introducing new routes.",
+        "depends_on": [
+          "IMP-FE-0902-01"
+        ],
+        "details": {
+          "root_route": "/",
+          "router_mode": "history",
+          "render_component": "App"
+        }
+      }
+    ]
+  },
+  "touchpoints": {
+    "screens": [
+      "Main app (root)"
+    ],
+    "components": [
+      "App",
+      "RouterProvider"
+    ],
+    "routes": [
+      "/"
+    ]
+  },
+  "data_changes": {
+    "entities_touched": [],
+    "migrations_needed": false
+  },
+  "dependencies_impact": {
+    "new_libraries": [],
+    "library_rationale": "Uses existing react-router-dom dependency already in the project."
+  },
+  "files_impact": {
+    "files_to_modify": [
+      "src/main.tsx"
+    ],
+    "files_to_create": [
+      "src/router.tsx"
+    ]
+  },
+  "execution_constraints": {
+    "no_code_changes": true
+  },
+  "open_questions": [
+    "Confirm router library choice (React Router vs TanStack Router).",
+    "Confirm history vs hash routing for initial setup."
+  ],
+  "risks": [
+    "Router introduction could affect existing query-param demo handling if not preserved.",
+    "Future deep links will require hosting rewrite to index.html."
+  ],
+  "five_minute_test": {
+    "setup": [
+      "Install dependencies"
+    ],
+    "steps": [
+      "Run the dev server",
+      "Open / and verify the current UI renders",
+      "Use existing UI flows and confirm no regressions"
+    ],
+    "expected": [
+      "Main UI loads at / without errors",
+      "No visible behavior changes"
+    ]
+  },
+  "final_agent_statement": "Todo claro. Validado para implementar"
+}

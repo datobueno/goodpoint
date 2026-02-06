@@ -1,0 +1,284 @@
+{
+  "id": "PRD-0905",
+  "version": "1.0.0",
+  "what": {
+    "problem": "Users lack a direct way to find academic papers related to their highlighted content, hindering research efficiency.",
+    "solution": "Implement a 'Find Related Articles' feature in SpaceView that queries arXiv using Microsoft's Phi-4 model based on highlighted text and displays relevant paper details.",
+    "scope_in": [
+      "SpaceView: 'Find Related Articles' button and display of arXiv results.",
+      "Integration with arXiv API for paper retrieval.",
+      "Integration with Microsoft Phi-4 model for query generation based on highlighted text."
+    ],
+    "scope_out": [
+      "Customization of search parameters beyond highlighted text (e.g., date range, specific authors).",
+      "Deep integration with other academic databases beyond arXiv."
+    ]
+  },
+  "why": {
+    "value": "Enhance user research capabilities by providing immediate access to relevant academic literature, saving time and improving the depth of analysis.",
+    "metrics": []
+  },
+  "who": [
+    {
+      "persona": "Researcher",
+      "need": "To quickly find academic papers related to specific highlighted content without leaving the application."
+    },
+    {
+      "persona": "Student",
+      "need": "To discover supplementary academic material for study based on their notes and highlights."
+    }
+  ],
+  "how": {
+    "BE": {
+      "context": "Handles communication with the arXiv API and infers search queries using the Microsoft Phi-4 model.",
+      "refs": ["FE", "INT"],
+      "endpoints": ["/api/arxiv/related-articles"],
+      "data": [
+        {
+          "model": "ArxivPaper",
+          "fields": {
+            "title": "string",
+            "abstract": "string",
+            "authors": "array<string>",
+            "keywords": "array<string>",
+            "url": "string"
+          }
+        }
+      ],
+      "tech_notes": [
+        "Implement a service for arXiv API calls.",
+        "Implement a service for Phi-4 model inference to generate search queries."
+      ],
+      "tasks": [
+        {
+          "id": "IMP-BE-0905-01",
+          "seq": 1,
+          "what": "Develop an endpoint (`/api/arxiv/related-articles`) to receive highlighted text, generate an arXiv query using the Phi-4 model, and fetch the top 5 related papers.",
+          "files": ["app.py", "services/arxiv_service.py", "services/phi4_service.py", "api_models.py"]
+        },
+        {
+          "id": "IMP-BE-0905-02",
+          "seq": 2,
+          "what": "Update the related articles endpoint to accept a `cluster_id` as an alternative to raw text, fetch all highlight text for that cluster, and perform the arXiv search.",
+          "files": ["app.py", "services/arxiv_service.py", "services/highlight_service.py"],
+          "deps": ["IMP-BE-0905-01"]
+        }
+      ]
+    },
+    "FE": {
+      "context": "Manages the UI elements and interactions for discovering and displaying related arXiv articles within the SpaceView.",
+      "refs": ["BE", "UI"],
+      "components": ["FindRelatedArticlesButton", "ArxivResultsPanel"],
+      "tech_notes": [
+        "Implement client-side logic to send highlighted text to the backend endpoint.",
+        "Handle loading and error states during the API call."
+      ],
+      "tasks": [
+        {
+          "id": "IMP-FE-0905-01",
+          "seq": 1,
+          "what": "Implement the 'Find Related Articles' button in the SpaceView and handle its click event, triggering a backend call.",
+          "files": ["src/views/SpaceView.tsx", "src/components/FindRelatedArticlesButton.tsx"],
+          "deps": ["IMP-BE-0905-01"]
+        },
+        {
+          "id": "IMP-FE-0905-02",
+          "seq": 2,
+          "what": "Display the fetched arXiv paper details (title, abstract, authors, keywords) within the SpaceView, utilizing a new results panel component.",
+          "files": ["src/views/SpaceView.tsx", "src/components/ArxivResultsPanel.tsx"],
+          "deps": ["IMP-BE-0905-01", "IMP-FE-0905-01"]
+        },
+        {
+          "id": "IMP-FE-0905-03",
+          "seq": 3,
+          "what": "Add the 'Find Related Articles' button to the unfolded cluster view component (e.g., `HighlightCluster`).",
+          "files": ["src/components/HighlightCluster.tsx"],
+          "deps": ["IMP-FE-0905-01"]
+        },
+        {
+          "id": "IMP-FE-0905-04",
+          "seq": 4,
+          "what": "Implement logic to call the backend with a `cluster_id` when the cluster-specific button is clicked and manage the state of results on a per-cluster basis.",
+          "files": ["src/views/SpaceView.tsx", "src/components/HighlightCluster.tsx"],
+          "deps": ["IMP-FE-0905-03", "IMP-BE-0905-02"]
+        }
+      ]
+    },
+    "UI": {
+      "context": "Defines the visual design and user experience for the 'Find Related Articles' button and the display of search results.",
+      "refs": ["FE"],
+      "components": ["FindRelatedArticlesButton", "ArxivResultsPanel"],
+      "states": ["loading", "error", "results_displayed", "no_results"],
+      "tech_notes": [
+        "Ensure button and results panel adhere to existing design system conventions (Tailwind/shadcn)."
+      ],
+      "tasks": [
+        {
+          "id": "IMP-UI-0905-01",
+          "seq": 1,
+          "what": "Design and style the 'Find Related Articles' button and the layout for displaying the 5 related paper results within the SpaceView.",
+          "files": ["src/index.css", "src/components/FindRelatedArticlesButton.tsx", "src/components/ArxivResultsPanel.tsx"]
+        },
+        {
+          "id": "IMP-UI-0905-02",
+          "seq": 2,
+          "what": "Determine and style the placement of the 'Find Related Articles' button and its corresponding results panel within the context of an unfolded cluster.",
+          "files": ["src/components/HighlightCluster.tsx", "src/components/ArxivResultsPanel.tsx"],
+          "deps": ["IMP-UI-0905-01"]
+        }
+      ]
+    },
+    "INT": {
+      "context": "Coordinates the data flow and API contracts between the frontend and backend for the related articles feature.",
+      "refs": ["BE", "FE"],
+      "state_mapping": [
+        "Map frontend UI states (e.g., 'loading', 'error') to backend API response statuses."
+      ],
+      "tasks": [
+        {
+          "id": "IMP-INT-0905-01",
+          "seq": 1,
+          "what": "Define and align the API contract for the `/api/arxiv/related-articles` endpoint, including request and response payloads.",
+          "files": ["api_models.py"]
+        }
+      ]
+    }
+  },
+  "risks": [
+    {
+      "risk": "Potential arXiv API rate limits or usage restrictions.",
+      "fix": "Implement robust error handling, caching mechanisms, and potentially an exponential backoff strategy for API calls."
+    },
+    {
+      "risk": "Quality and relevance of search queries generated by the Phi-4 model might be suboptimal.",
+      "fix": "Implement a feedback mechanism or iterative refinement process for query generation, potentially allowing for user-provided keywords."
+    }
+  ],
+  "test": {
+    "setup": [
+      "Backend server running with arXiv API and Phi-4 model integration enabled.",
+      "Frontend application serving the SpaceView with existing highlighted content."
+    ],
+    "steps": [
+      "1. Navigate to the SpaceView containing highlighted text.",
+      "2. Click the 'Find Related Articles' button.",
+      "3. Observe the UI for loading indicators.",
+      "4. Verify that a panel appears displaying 5 related academic papers."
+    ],
+    "expected": [
+      "The UI displays a loading state, followed by a panel showing 5 distinct academic papers from arXiv.",
+      "Each displayed paper includes its title, abstract, authors, and keywords (if available).",
+      "The content of the displayed papers is relevant to the previously highlighted text."
+    ]
+  },
+  "questions": [
+    {
+      "Q": "What is the desired behavior if there are no highlights in the SpaceView? Should the 'Find Related Articles' button be disabled, or should it show a message upon being clicked?",
+      "A": "Yes"
+    },
+    {
+      "Q": "If the user adds or removes highlights after a search, should the results update automatically, or is a manual re-trigger required?",
+      "A": "No, the results should be updated manually by clicking the 'Find Related Articles' button again."
+    },
+    {
+      "Q": "Is there a character limit (min/max) for the highlighted text used in a search? How should the system respond if the limit is exceeded or not met?",
+      "A": "No, the system should not have a character limit. Phi-4 will need to extract the most relevant information from the highlighted text."
+    },
+    {
+      "Q": "Should users be able to interact with the search results? For example, should clicking a paper's title open the URL on arXiv, or should there be an option to copy the abstract?",
+      "A": "Clicking in the title should open the URL on arXiv, and there should be an option to copy the abstract."
+    },
+    {
+      "Q": "What specific authentication method and API key management strategy should be used for the Microsoft Phi-4 model API?",
+      "A": "The authentication method should be the same as the one used for the other APIs. The API key should be managed in the backend."
+    },
+    {
+      "Q": "How should the backend handle a timeout from either the Phi-4 or arXiv APIs? What is the specific error response and status code to be sent to the frontend?",
+      "A": "The backend should handle the timeout by returning a specific error response and status code to the frontend. (There was a problem. Please try again later.)"
+    },
+    {
+      "Q": "What is the caching strategy for arXiv results? Should the cache key be based on the hash of the highlighted text content, and what is the appropriate Time-To-Live (TTL)?",
+      "A": "The cache should be managed in the backend. The cache key should be based on the hash of the highlighted text content, and the TTL should be 24 hour."
+    },
+    {
+      "Q": "What specific parameters (e.g., `search_query`, `sortBy`) should be used for the arXiv API query, and how exactly should the Phi-4 output be mapped to them?",
+      "A": "The search query should be the highlighted text. The sortBy parameter should be 'relevance'."
+    },
+    {
+      "Q": "How should API errors be displayed to the user? Should it be a toast notification or an inline message within the `ArxivResultsPanel`? What should the specific error messages be?",
+      "A": "The error should be displayed in a toast notification. The specific error messages should be: (There was a problem. Please try again later.)"
+    },
+    {
+      "Q": "What content should be displayed if a search returns zero results from arXiv?",
+      "A": "Display a No relevant matches found for this instersection"
+    },
+    { 
+      "Q": "What is the intended layout for the loading state? Should it be a general spinner, or a skeleton loader that mimics the structure of the results?",
+      "A": "Skeleton"
+    },
+    {
+      "Q": "How should long abstracts or titles be handled in the UI? Should they be truncated with a 'show more' affordance or contained within a scrollable area?",
+      "A": "Titles show complete. Abstract show up to 150 words. More text displays when clicking on a expand button ."
+    },
+    {
+      "Q": "Are there specific animations or transitions for the appearance and disappearance of the `ArxivResultsPanel`?",
+      "A": "No"
+    },
+    {
+      "Q": "What are the design specifications for individual paper entries in the results panel, including typography, spacing, and hover states?",
+      "A": "The design specifications for individual paper entries in the results panel should be the same as the design specifications for the other results panels."
+    },
+    {
+      "Q": "Should the `ArxivResultsPanel` have a 'close' or 'dismiss' button?",
+      "A": "No"
+    },
+    {
+      "Q": "If the 'Find Related Articles' button is disabled when there are no highlights, how will the user be informed why it's disabled? (e.g., tooltip, inline message).",
+      "A": ""
+    },
+    {
+      "Q": "When multiple highlights are present, how should their text content be combined to form the input for the Phi-4 model? (e.g., simple concatenation, an intelligent summary, or is there a selection mechanism for specific highlights?).",
+      "A": ""
+    },
+    {
+      "Q": "Given the potential for suboptimal queries from Phi-4, should there be any mechanism for the user to review or refine the generated search query before it's sent to arXiv?",
+      "A": ""
+    },
+    {
+      "Q": "Beyond displaying a toast notification to the user, how should critical errors from the Phi-4 model or arXiv API be logged on the backend for debugging and monitoring purposes?",
+      "A": ""
+    },
+    {
+      "Q": "Are there any specific accessibility requirements (e.g., keyboard navigation, screen reader support) for the new 'Find Related Articles' button or the `ArxivResultsPanel`?",
+      "A": ""
+    },
+    {
+      "Q": "Will the text strings introduced by this feature (e.g., button labels, error messages, 'No relevant matches found for this intersection') need to be internationalized (translated into multiple languages)?",
+      "A": ""
+    },
+    {
+      "Q": "For cluster-based searches, where exactly should the 'Find Related Articles' button be placed? (e.g., in the cluster header, next to the cluster title).",
+      "A": ""
+    },
+    {
+      "Q": "How should the UI manage results from a 'Space-level' search versus a 'cluster-level' search? Are they displayed in the same panel, or does each cluster get its own results panel?",
+      "A": ""
+    },
+    {
+      "Q": "If multiple clusters are unfolded and searched, should each have its own persistent results panel, or does a new search always replace the previous results?",
+      "A": "When one cluster is unfolded, the results panel should be displayed. When another cluster is unfolded, the results panel should be replaced by the new results panel."
+    },
+    {
+      "Q": "Should the backend endpoint be updated to optionally accept a `cluster_id` instead of raw highlight text, or should a new, separate endpoint (e.g., `/api/arxiv/related-articles/cluster/{cluster_id}`) be created?",
+      "A": "cluster_id"
+    },
+    {
+      "Q": "For cluster-based searches, should the cache key be the `cluster_id`, and should the TTL remain 24 hours?",
+      "A": "yes"
+    },
+    {
+      "Q": "When a cluster is selected (e.g., by clicking its header or expanding it) in the `ContentList`, should the arXiv articles panel in the right-hand side automatically update to show relevant papers for *that specific cluster*?",
+      "A": "Yes, the arXiv articles panel should automatically update to show relevant papers for the selected/unfolded cluster. This should override any previously displayed Space-level or other cluster search results."
+    }
+  ]
+}

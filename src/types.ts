@@ -17,6 +17,13 @@ export type Slide = {
   clusterId?: string;
   clusterName?: string;
   clusterColor?: string;
+  spaceIds?: string[];  // IDs of spaces this highlight belongs to
+};
+
+export type SourceListItem = {
+  pdf_hash?: string | null;
+  source: string;
+  highlight_count: number;
 };
 
 export type HighlightCluster = {

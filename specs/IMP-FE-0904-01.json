@@ -1,0 +1,79 @@
+{
+  "agent_mode": "implement",
+  "meta": {
+    "id": "IMP-FE-0904-01",
+    "version": "1.0.0"
+  },
+  "slice_ref": "SLC-FE-0904-highlight-source-review",
+  "constraints": {
+    "no_new_features": true,
+    "minimal_changes_only": true,
+    "stack": "React + Vite + TypeScript"
+  },
+  "deliverable": {
+    "runnable": true,
+    "how_to_test_minutes": 5,
+    "files_report": true
+  },
+  "agent_rules": [
+    "Create PdfSelectionStrip as a new presentational component",
+    "Do not change existing upload logic or state management",
+    "Use existing Tailwind utilities; no new CSS files"
+  ],
+  "automated_test": {
+    "type": "manual",
+    "file": "manual",
+    "test_function": "manual_check_pdf_selection_strip",
+    "code": "Manual: render SourceContentView with mock pdfFiles; verify tiles render and upload button is visible."
+  },
+  "implementation_pattern": {
+    "pattern_name": "presentational_strip_component",
+    "files_to_modify": [
+      "src/components/PdfSelectionStrip.tsx"
+    ],
+    "code_skeleton": "export type PdfSelectionStripProps = {\n  files: File[];\n  onSelectFiles: (files: File[]) => void;\n  onUpload: () => void;\n  isUploading?: boolean;\n  onRemoveFile?: (index: number) => void;\n};\n\nexport function PdfSelectionStrip(props: PdfSelectionStripProps) {\n  return (\n    <div className=\"flex items-center gap-3\">\n      {/* tiles */}\n      {/* upload action */}\n    </div>\n  );\n}\n",
+    "imports_needed": [
+      "import React from \"react\";",
+      "import { FilePlus2, Trash2 } from \"lucide-react\";"
+    ]
+  },
+  "validation_checklist": {
+    "before_commit": [
+      "PdfSelectionStrip compiles with no TypeScript errors",
+      "Selected PDFs render as square tiles",
+      "Select-then-upload action is present"
+    ],
+    "acceptance_criteria": [
+      "New component exists at src/components/PdfSelectionStrip.tsx",
+      "Component renders tiles and upload action based on props"
+    ]
+  },
+  "change_constraints": {
+    "files_to_modify": [
+      "src/components/PdfSelectionStrip.tsx"
+    ],
+    "functions_to_create": [
+      "PdfSelectionStrip"
+    ],
+    "do_not_touch": [
+      "app.py",
+      "generated/",
+      "temp_pdfs/"
+    ]
+  },
+  "io_examples": [
+    {
+      "scenario": "Render selected PDF tiles",
+      "input": {
+        "files": ["A.pdf", "B.pdf"]
+      },
+      "expected_output": {
+        "status": 200,
+        "body": {
+          "tiles": 2,
+          "upload_action": true
+        }
+      }
+    }
+  ]
+}

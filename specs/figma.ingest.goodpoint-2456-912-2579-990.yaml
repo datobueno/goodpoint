@@ -1,0 +1,84 @@
+meta:
+  id: INGEST-FIGMA-2026-goodpoint-2456-912-2579-990
+  version: "1.0"
+  source: figma_mcp
+  ingest_urls:
+    - https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/goodPoint?node-id=2579-990&t=x8lGF8h5OxGT8uWA-4
+    - https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/goodPoint?node-id=2456-912&t=x8lGF8h5OxGT8uWA-4
+  figma_file:
+    file_key: TiiB4J0jb8ryPUrc3RG3cW
+    file_name: goodPoint
+extracted_at: "2026-01-22T20:18:53Z"
+scope:
+  items:
+    - order: 1
+      node_id: "2456:912"
+      type: component
+      name: RelatedSource
+      item_url: https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/goodPoint?node-id=2456-912&t=x8lGF8h5OxGT8uWA-4
+      figma_node_type: COMPONENT
+      states:
+        - name: idle
+      variants:
+        - name: singleSource
+        - name: multipleSources
+      annotations:
+        - annotation_id: ann-2457-922-01
+          text: "Second block of sources is f"
+          annotation_url: https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/goodPoint?node-id=2457-922&t=x8lGF8h5OxGT8uWA-4
+        - annotation_id: ann-2457-922-02
+          text: |
+            New endpoint api/related-excerpt GET
+
+            Datas returning:
+
+            -page
+            -line
+            -excerpt_text
+            -source
+            -id
+            -other useful metada
+          annotation_url: https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/goodPoint?node-id=2457-922&t=x8lGF8h5OxGT8uWA-4
+        - annotation_id: ann-2457-932-01
+          text: |
+            GET api/highlights
+
+            add new method to call BGE with api/highlights
+          annotation_url: https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/goodPoint?node-id=2457-932&t=x8lGF8h5OxGT8uWA-4
+        - annotation_id: ann-2458-984-01
+          text: |
+            This excerpt com from arxiv.org api. These are real excerpt from the research papers.
+
+            We need to think how to show this info.
+
+            1\. Should we create and edpoint for external sources, and feed the pdf throught the api and make process-pdf to store the info and show it here
+
+            2.Should we process call arxiv api and process the paper without storing it our self'? Think about it
+          annotation_url: https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/goodPoint?node-id=2458-984&t=x8lGF8h5OxGT8uWA-4
+        - annotation_id: ann-2458-984-02
+          text: "api/related-excerpt GET"
+          annotation_url: https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/goodPoint?node-id=2458-984&t=x8lGF8h5OxGT8uWA-4
+    - order: 2
+      node_id: "2579:990"
+      type: component
+      name: ColoPickerFilter
+      item_url: https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/goodPoint?node-id=2579-990&t=x8lGF8h5OxGT8uWA-4
+      figma_node_type: COMPONENT
+      states:
+        - name: idle
+        - name: active
+      variants:
+        - name: documentColors
+        - name: systemColors
+      annotations:
+        - annotation_id: ann-2579-993-01
+          text: "on click it displays the systemColors"
+          annotation_url: https://www.figma.com/design/TiiB4J0jb8ryPUrc3RG3cW/goodPoint?node-id=2579-993&t=x8lGF8h5OxGT8uWA-4
+
+determinism:
+  ordering_rules:
+    - scope.items ordered by node_id ascending
+    - annotations ordered by annotation_url ascending, then annotation_id
+  prohibitions:
+    - no inferred endpoints or behaviors beyond annotations
+    - no non-deterministic reordering
