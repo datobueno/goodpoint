@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 export type HighlightSegment = { type: "text" | "highlight"; content: string };
+export type MatchRange = { start: number; end: number; normStart: number; normEnd: number };
 
 const isWhitespace = (value: string) => /\s/.test(value);
 const isHyphenationChar = (value: string) =>
@@ -117,6 +118,22 @@ export const findMatchInNormalized = (
   const end = indexMap[normEnd];
   if (start === undefined || end === undefined) return null;
   return { start, end, normStart: normIndex, normEnd };
+};
+
+export const findAllMatchesInText = (text: string, query: string): MatchRange[] => {
+  if (!text || !query) return [];
+  const normalizedQuery = normalizeForMatch(query);
+  if (!normalizedQuery) return [];
+  const { normalized, indexMap } = buildNormalizedIndexMap(text);
+  const matches: MatchRange[] = [];
+  let searchFrom = 0;
+  while (searchFrom <= normalized.length) {
+    const match = findMatchInNormalized(normalized, indexMap, normalizedQuery, searchFrom);
+    if (!match) break;
+    matches.push(match);
+    searchFrom = match.normEnd + 1;
+  }
+  return matches;
 };
 
 const resolveHighlightParts = (highlightText?: string, highlightParts?: string[]) => {

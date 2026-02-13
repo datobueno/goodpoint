@@ -351,19 +351,6 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
   }, [activeId]);
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey)) return;
-      if (event.key.toLowerCase() !== "f") return;
-      const target = event.target as Node | null;
-      if (!viewRootRef.current || !target || !viewRootRef.current.contains(target)) return;
-      event.preventDefault();
-      setIsSearchActive(true);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
-
-  useEffect(() => {
     if (isActionMenuOpen) return;
     setIsActionMenuActive(false);
   }, [isActionMenuOpen]);
@@ -390,6 +377,13 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
     setSearchMatchIndex(0);
   }, []);
 
+  useEffect(() => {
+    setSearchMatchIndex((prev) => {
+      const next = searchMatchCount <= 0 ? 0 : Math.min(prev, searchMatchCount - 1);
+      return next === prev ? prev : next;
+    });
+  }, [searchMatchCount]);
+
   const handlePrevMatch = useCallback(() => {
     setSearchMatchIndex((prev) => {
       if (searchMatchCount <= 0) return 0;
@@ -403,6 +397,36 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
       return (prev + 1) % searchMatchCount;
     });
   }, [searchMatchCount]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey)) return;
+      if (event.key.toLowerCase() !== "f") return;
+      const target = event.target as Node | null;
+      if (!viewRootRef.current || !target || !viewRootRef.current.contains(target)) return;
+      event.preventDefault();
+      setIsSearchActive(true);
+    };
+    const handleEnterKey = (event: KeyboardEvent) => {
+      if (event.key !== "Enter") return;
+      if (!isSearchActive || searchMatchCount <= 0) return;
+      const target = event.target as HTMLElement | null;
+      if (!viewRootRef.current || !target || !viewRootRef.current.contains(target)) return;
+      const isEditable =
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable;
+      if (isEditable) return;
+      event.preventDefault();
+      handleNextMatch();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleEnterKey);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleEnterKey);
+    };
+  }, [handleNextMatch, isSearchActive, searchMatchCount]);
 
   const registerItemRef = useCallback((highlightId: string, node: HTMLDivElement | null) => {
     if (node) {
@@ -964,6 +988,9 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
                   fullText={fullText}
                   highlights={displayHighlights}
                   activeHighlightId={activeId}
+                  searchQuery={searchQuery}
+                  activeMatchIndex={searchMatchIndex}
+                  onMatchCountChange={setSearchMatchCount}
                   documentColors={documentColors}
                   systemColors={systemColors}
                   onHighlightColorChange={handleHighlightColorChange}

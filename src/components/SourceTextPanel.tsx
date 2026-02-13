@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { mapColorToHex } from "../lib/colorMap";
 import {
-  buildHighlightStyle,
+  buildUnderlineHighlightStyle,
   buildNormalizedIndexMap,
+  findAllMatchesInText,
   findMatchInNormalized,
   normalizeForMatch
 } from "../lib/highlightSegments";
@@ -14,9 +15,13 @@ type SourceTextPanelProps = {
   fullText: string;
   highlights?: Slide[];
   activeHighlightId?: string | null;
+  searchQuery?: string;
+  activeMatchIndex?: number;
+  onMatchCountChange?: (count: number) => void;
   documentColors?: string[];
   systemColors?: string[];
   onHighlightColorChange?: (highlightId: string, colorHex: string) => void;
+  onRemoveHighlight?: (highlightId: string) => void;
   onCreateHighlight?: (payload: CreateHighlightPayload) => Promise<void> | void;
   sourceLabel?: string;
   pdfHash?: string;
@@ -25,7 +30,7 @@ type SourceTextPanelProps = {
   className?: string;
 };
 
-type HighlightSegment =
+type SourceSegment =
   | { type: "text"; content: string }
   | {
       type: "highlight";
@@ -34,6 +39,12 @@ type HighlightSegment =
       colorHex: string;
       isActive: boolean;
       id: string;
+    }
+  | {
+      type: "search";
+      content: string;
+      isActive: boolean;
+      matchIndex: number;
     };
 
 type HighlightRange = {
@@ -58,18 +69,25 @@ const resolveHighlightParts = (highlight?: Slide) => {
 const hasOverlap = (ranges: Array<{ start: number; end: number }>, start: number, end: number) =>
   ranges.some((range) => start <= range.end && end >= range.start);
 
-const buildActiveHighlightStyle = (color: string) => ({
-  ...buildHighlightStyle(color),
-  backgroundImage: `linear-gradient(rgba(0,0,0,0.1), rgba(0,0,0,0.1)), linear-gradient(${color}, ${color})`
+const UNDERLINE_THICKNESS = 20;
+const UNDERLINE_THICKNESS_ACTIVE = 20;
+
+const buildActiveUnderlineStyle = (color: string) => ({
+  ...buildUnderlineHighlightStyle(color, UNDERLINE_THICKNESS_ACTIVE),
+  boxShadow: "inset 0 -2px 0 rgba(0,0,0,0.18)"
 });
 
 export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
   fullText,
   highlights = [],
   activeHighlightId,
+  searchQuery = "",
+  activeMatchIndex = 0,
+  onMatchCountChange,
   documentColors = [],
   systemColors = [],
   onHighlightColorChange,
+  onRemoveHighlight,
   onCreateHighlight,
   sourceLabel,
   pdfHash,
@@ -79,9 +97,12 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
 }) => {
   const textContainerRef = useRef<HTMLParagraphElement | null>(null);
   const highlightRef = useRef<HTMLSpanElement | null>(null);
+  const searchMatchRef = useRef<HTMLSpanElement | null>(null);
   const pickerRef = useRef<HTMLDivElement | null>(null);
   const pickerAnchorRef = useRef<HTMLSpanElement | null>(null);
   const selectionPickerRef = useRef<HTMLDivElement | null>(null);
+  const pickerPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const shouldAutoScrollRef = useRef(false);
   const [openPickerIndex, setOpenPickerIndex] = useState<number | null>(null);
   const [openPickerHighlightId, setOpenPickerHighlightId] = useState<string | null>(null);
   const [pickerPosition, setPickerPosition] = useState<{ top: number; left: number } | null>(null);
@@ -98,6 +119,7 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
   } | null>(null);
   const canPickColor = Boolean(onHighlightColorChange && (documentColors.length || systemColors.length));
   const canCreateHighlight = Boolean(onCreateHighlight && (documentColors.length || systemColors.length));
+  const canRemoveHighlight = Boolean(onRemoveHighlight);
 
   const closePicker = () => {
     setOpenPickerIndex(null);
@@ -124,7 +146,18 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
     return null;
   };
 
-  const updatePickerPosition = (anchor: HTMLSpanElement | null) => {
+  const updatePickerPosition = (
+    anchor: HTMLSpanElement | null,
+    pointer?: { x: number; y: number } | null
+  ) => {
+    if (pointer) {
+      const left = Math.max(12, Math.min(pointer.x, window.innerWidth - 220));
+      setPickerPosition({
+        top: pointer.y + 32,
+        left
+      });
+      return;
+    }
     if (!anchor) return;
     const rect = anchor.getBoundingClientRect();
     const left = Math.max(12, Math.min(rect.left, window.innerWidth - 220));
@@ -135,6 +168,11 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
   };
 
   const normalizeSelectionText = (value: string) => value.replace(/\s+/g, " ").trim();
+
+  const getPointerPosition = (event: React.MouseEvent<HTMLSpanElement>) => ({
+    x: event.clientX,
+    y: event.clientY
+  });
 
   const getSelectionOffsets = (container: HTMLElement, range: Range) => {
     const startRange = document.createRange();
@@ -265,14 +303,38 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
     return ranges.sort((a, b) => a.start - b.start);
   }, [activeHighlightId, fullText, highlights]);
 
-  const segments = useMemo<HighlightSegment[]>(() => {
-    if (!fullText) return [];
-    if (!highlightRanges.length) return [{ type: "text", content: fullText }];
+  const rawSearchMatches = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    return findAllMatchesInText(fullText, searchQuery);
+  }, [fullText, searchQuery]);
 
-    const nextSegments: HighlightSegment[] = [];
+  const searchMatches = useMemo(() => {
+    if (!rawSearchMatches.length) return [];
+    const filtered: Array<{ start: number; end: number; index: number }> = [];
+    rawSearchMatches.forEach((match) => {
+      if (hasOverlap(highlightRanges, match.start, match.end)) return;
+      filtered.push({ start: match.start, end: match.end, index: filtered.length });
+    });
+    return filtered;
+  }, [highlightRanges, rawSearchMatches]);
+
+  useEffect(() => {
+    onMatchCountChange?.(searchMatches.length);
+  }, [onMatchCountChange, searchMatches.length]);
+
+  const segments = useMemo<SourceSegment[]>(() => {
+    if (!fullText) return [];
+    const combinedRanges = [
+      ...highlightRanges.map((range) => ({ ...range, type: "highlight" as const })),
+      ...searchMatches.map((range) => ({ ...range, type: "search" as const }))
+    ].sort((a, b) => a.start - b.start);
+
+    if (!combinedRanges.length) return [{ type: "text", content: fullText }];
+
+    const nextSegments: SourceSegment[] = [];
     let cursor = 0;
 
-    highlightRanges.forEach((range) => {
+    combinedRanges.forEach((range) => {
       if (range.start > cursor) {
         nextSegments.push({
           type: "text",
@@ -280,14 +342,23 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
         });
       }
       if (range.end + 1 > cursor) {
-        nextSegments.push({
-          type: "highlight",
-          content: fullText.slice(range.start, range.end + 1),
-          color: range.color,
-          colorHex: range.colorHex,
-          isActive: range.isActive,
-          id: range.id
-        });
+        if (range.type === "highlight") {
+          nextSegments.push({
+            type: "highlight",
+            content: fullText.slice(range.start, range.end + 1),
+            color: range.color,
+            colorHex: range.colorHex,
+            isActive: range.isActive,
+            id: range.id
+          });
+        } else {
+          nextSegments.push({
+            type: "search",
+            content: fullText.slice(range.start, range.end + 1),
+            isActive: range.index === activeMatchIndex,
+            matchIndex: range.index
+          });
+        }
         cursor = range.end + 1;
       }
     });
@@ -297,7 +368,7 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
     }
 
     return nextSegments;
-  }, [fullText, highlightRanges]);
+  }, [activeMatchIndex, fullText, highlightRanges, searchMatches]);
 
   const firstHighlightIndex = useMemo(() => {
     if (!segments.length) return -1;
@@ -307,13 +378,32 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
   }, [segments]);
 
   useEffect(() => {
-    if (!highlightRef.current) return;
+    shouldAutoScrollRef.current = true;
+  }, [activeHighlightId]);
+
+  useEffect(() => {
+    if (!shouldAutoScrollRef.current) return;
+    if (!highlightRef.current) {
+      shouldAutoScrollRef.current = false;
+      return;
+    }
     highlightRef.current.scrollIntoView({
       behavior: "smooth",
       block: "center",
       inline: "nearest"
     });
+    shouldAutoScrollRef.current = false;
   }, [activeHighlightId, fullText, highlightRanges.length]);
+
+  useEffect(() => {
+    if (!searchQuery.trim() || !searchMatches.length) return;
+    if (!searchMatchRef.current) return;
+    searchMatchRef.current.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+      inline: "nearest"
+    });
+  }, [activeMatchIndex, searchMatches.length, searchQuery]);
 
   useEffect(() => {
     if (openPickerIndex === null && !selectionPickerPosition) return;
@@ -337,8 +427,12 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
     if (!openPickerHighlightId || !pickerAnchorRef.current) return;
     const anchor = pickerAnchorRef.current;
     const scrollParent = findScrollParent(anchor);
-    const handleScroll = () => updatePickerPosition(anchor);
-    updatePickerPosition(anchor);
+    const handleScroll = () => updatePickerPosition(null, pickerPointerRef.current);
+    if (pickerPointerRef.current) {
+      updatePickerPosition(null, pickerPointerRef.current);
+    } else {
+      updatePickerPosition(anchor);
+    }
     window.addEventListener("resize", handleScroll);
     scrollParent?.addEventListener("scroll", handleScroll);
     return () => {
@@ -381,36 +475,56 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
         onMouseUp={handleTextSelection}
         onKeyUp={handleTextSelection}
       >
-        {segments.map((segment, idx) =>
-          segment.type === "highlight" ? (
-            <span
-              key={`hl-${idx}`}
-              ref={idx === firstHighlightIndex ? highlightRef : null}
-              className={canPickColor ? "relative inline px-0.5 text-black cursor-pointer" : "relative inline px-0.5 text-black"}
-              style={
-                segment.isActive
-                  ? buildActiveHighlightStyle(segment.colorHex)
-                  : buildHighlightStyle(segment.colorHex)
-              }
-              onClick={(event) => {
-                event.stopPropagation();
-                pickerAnchorRef.current = event.currentTarget;
-                if (!canPickColor) return;
-                if (openPickerIndex === idx && openPickerHighlightId === segment.id) {
-                  closePicker();
-                  return;
+        {segments.map((segment, idx) => {
+          if (segment.type === "highlight") {
+            return (
+              <span
+                key={`hl-${idx}`}
+                ref={idx === firstHighlightIndex ? highlightRef : null}
+                className={canPickColor ? "relative inline px-0.5 text-black cursor-pointer" : "relative inline px-0.5 text-black"}
+                style={
+                  segment.isActive
+                    ? buildActiveUnderlineStyle(segment.colorHex)
+                    : buildUnderlineHighlightStyle(segment.colorHex, UNDERLINE_THICKNESS)
                 }
-                setOpenPickerIndex(idx);
-                setOpenPickerHighlightId(segment.id);
-                updatePickerPosition(event.currentTarget);
-              }}
-            >
-              {segment.content}
-            </span>
-          ) : (
-            <span key={`txt-${idx}`}>{segment.content}</span>
-          )
-        )}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  pickerAnchorRef.current = event.currentTarget;
+                  pickerPointerRef.current = getPointerPosition(event);
+                  if (!canPickColor) return;
+                  if (openPickerIndex === idx && openPickerHighlightId === segment.id) {
+                    closePicker();
+                    return;
+                  }
+                  setOpenPickerIndex(idx);
+                  setOpenPickerHighlightId(segment.id);
+                  updatePickerPosition(null, pickerPointerRef.current);
+                }}
+              >
+                {segment.content}
+              </span>
+            );
+          }
+
+          if (segment.type === "search") {
+            return (
+              <span
+                key={`search-${segment.matchIndex}-${idx}`}
+                ref={segment.isActive ? searchMatchRef : null}
+                className="inline px-0.5"
+                style={{
+                  backgroundColor: segment.isActive ? "#d4d4d4" : "#e5e5e5",
+                  boxDecorationBreak: "clone",
+                  WebkitBoxDecorationBreak: "clone"
+                }}
+              >
+                {segment.content}
+              </span>
+            );
+          }
+
+          return <span key={`txt-${idx}`}>{segment.content}</span>;
+        })}
       </p>
       {canPickColor &&
         openPickerHighlightId &&
@@ -424,22 +538,36 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
               left: `${pickerPosition.left}px`
             }}
           >
-            <ColorPickerPalette
-              ref={pickerRef}
-              documentColors={documentColors}
-              systemColors={systemColors}
-              selectedHex={
-                segments.find(
-                  (segment) =>
-                    segment.type === "highlight" && segment.id === openPickerHighlightId
-                )?.colorHex
-              }
-              onSelectHex={(hex) => {
-                onHighlightColorChange?.(openPickerHighlightId, hex);
-                closePicker();
-              }}
-              onClose={closePicker}
-            />
+            <div ref={pickerRef} className="relative flex flex-col items-start">
+              <ColorPickerPalette
+                documentColors={documentColors}
+                systemColors={systemColors}
+                selectedHex={
+                  segments.find(
+                    (segment) =>
+                      segment.type === "highlight" && segment.id === openPickerHighlightId
+                  )?.colorHex
+                }
+                onSelectHex={(hex) => {
+                  onHighlightColorChange?.(openPickerHighlightId, hex);
+                  closePicker();
+                }}
+                onClose={closePicker}
+              />
+              {canRemoveHighlight && (
+                <button
+                  type="button"
+                  className="mt-12 rounded-md border border-neutral-200 bg-white px-3 py-1 text-xs text-neutral-700 shadow-sm transition hover:bg-neutral-50"
+                  onClick={() => {
+                    if (!openPickerHighlightId) return;
+                    onRemoveHighlight?.(openPickerHighlightId);
+                    closePicker();
+                  }}
+                >
+                  Eliminar highlight
+                </button>
+              )}
+            </div>
           </div>,
           document.body
         )}
