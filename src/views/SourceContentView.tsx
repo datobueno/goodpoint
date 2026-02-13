@@ -915,6 +915,7 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
                   className="w-full min-w-0 max-w-none"
                   clusters={clusters}
                   highlights={displayHighlights}
+                  searchQuery={searchQuery}
                   activeHighlightId={activeId}
                   selectedHighlightIds={selectedHighlightIds}
                   onSelectHighlight={setActiveId}

@@ -4,7 +4,8 @@ import { cn } from "../lib/utils";
 import { mapColorToHex } from "../lib/colorMap";
 import {
   buildHighlightSegments,
-  buildUnderlineHighlightStyle
+  buildUnderlineHighlightStyle,
+  findAllMatchesInText
 } from "../lib/highlightSegments";
 
 const CHECK_ICON_SRC =
@@ -17,6 +18,7 @@ export type HighlightItemProps = {
   isSelected?: boolean;
   forceHover?: boolean;
   showSource?: boolean;
+  searchQuery?: string;
   className?: string;
   onSelect?: () => void;
   onToggleSelect?: () => void;
@@ -31,6 +33,7 @@ export const HighlightItem: React.FC<HighlightItemProps> = ({
   isSelected: isSelectedProp,
   forceHover = false,
   showSource = true,
+  searchQuery = "",
   className,
   onSelect,
   onToggleSelect,
@@ -57,6 +60,48 @@ export const HighlightItem: React.FC<HighlightItemProps> = ({
     () => buildHighlightSegments(excerpt, highlightText, highlight.highlight_parts),
     [excerpt, highlightText, highlight.highlight_parts]
   );
+  const searchValue = searchQuery.trim();
+
+  const renderTextWithSearch = (content: string, keyPrefix: string) => {
+    if (!searchValue) {
+      return <span key={`${keyPrefix}-text`}>{content}</span>;
+    }
+    const matches = findAllMatchesInText(content, searchValue);
+    if (!matches.length) {
+      return <span key={`${keyPrefix}-text`}>{content}</span>;
+    }
+    const parts: React.ReactNode[] = [];
+    let cursor = 0;
+    matches.forEach((match, index) => {
+      if (match.start > cursor) {
+        parts.push(
+          <span key={`${keyPrefix}-plain-${index}`}>
+            {content.slice(cursor, match.start)}
+          </span>
+        );
+      }
+      parts.push(
+        <span
+          key={`${keyPrefix}-match-${index}`}
+          className="inline px-0.5 text-black"
+          style={{
+            backgroundColor: "#e5e5e5",
+            boxDecorationBreak: "clone",
+            WebkitBoxDecorationBreak: "clone"
+          }}
+        >
+          {content.slice(match.start, match.end + 1)}
+        </span>
+      );
+      cursor = match.end + 1;
+    });
+    if (cursor < content.length) {
+      parts.push(
+        <span key={`${keyPrefix}-tail`}>{content.slice(cursor)}</span>
+      );
+    }
+    return parts;
+  };
 
   useEffect(() => {
     if (!onRegisterRef) return;
@@ -124,21 +169,25 @@ export const HighlightItem: React.FC<HighlightItemProps> = ({
         className="whitespace-pre-wrap break-words text-[18px] font-normal leading-[27px] not-italic"
         style={{ fontFamily: "\"Playfair Display\", serif" }}
       >
-        {segments.map((segment, index) => (
-          <span
-            key={`${segment.type}-${index}`}
-            className={cn(
-              segment.type === "highlight" ? "text-black" : mutedTextClass
-            )}
-            style={
-              segment.type === "highlight"
-                ? buildUnderlineHighlightStyle(highlightColor, 20)
-                : undefined
-            }
-          >
-            {segment.content}
-          </span>
-        ))}
+        {segments.map((segment, index) => {
+          if (segment.type === "highlight") {
+            return (
+              <span
+                key={`${segment.type}-${index}`}
+                className="text-black"
+                style={buildUnderlineHighlightStyle(highlightColor, 20)}
+              >
+                {segment.content}
+              </span>
+            );
+          }
+
+          return (
+            <span key={`${segment.type}-${index}`} className={mutedTextClass}>
+              {renderTextWithSearch(segment.content, `segment-${index}`)}
+            </span>
+          );
+        })}
       </p>
     </>
   );

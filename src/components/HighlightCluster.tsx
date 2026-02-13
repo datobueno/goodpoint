@@ -38,6 +38,7 @@ type HighlightClusterProps = {
   selectedHighlightIds?: string[];
   enableDragReorder?: boolean;
   className?: string;
+  searchQuery?: string;
   onToggle?: () => void;
   onSelectHighlight?: (highlightId: string) => void;
   onToggleSelectHighlight?: (highlightId: string) => void;
@@ -97,6 +98,7 @@ export const HighlightCluster: React.FC<HighlightClusterProps> = ({
   selectedHighlightIds = [],
   enableDragReorder = false,
   className,
+  searchQuery = "",
   onToggle,
   onSelectHighlight,
   onToggleSelectHighlight,
@@ -200,6 +202,7 @@ export const HighlightCluster: React.FC<HighlightClusterProps> = ({
       isActive={isSelected || highlight.id === activeHighlightId}
       isSelected={isSelected}
       forceHover={forceHover}
+      searchQuery={searchQuery}
       onSelect={onSelectHighlight ? () => onSelectHighlight(highlight.id) : undefined}
       onToggleSelect={
         onToggleSelectHighlight ? () => onToggleSelectHighlight(highlight.id) : undefined

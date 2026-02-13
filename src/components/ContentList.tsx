@@ -46,6 +46,7 @@ type ContentListProps = {
   dragGapAnimationDuration?: number;
   clusters?: HighlightClusterType[];
   highlights?: Slide[];
+  searchQuery?: string;
   activeHighlightId?: string | null;
   selectedHighlightIds?: string[];
   onSelectHighlight?: (highlightId: string) => void;
@@ -113,6 +114,7 @@ export const ContentList: React.FC<ContentListProps> = ({
   dragGapAnimationDuration = 180,
   clusters = [],
   highlights = [],
+  searchQuery = "",
   activeHighlightId,
   selectedHighlightIds = [],
   onSelectHighlight,
@@ -490,6 +492,7 @@ export const ContentList: React.FC<ContentListProps> = ({
           isActive={isSelected || item.highlight.id === activeHighlightId}
           isSelected={isSelected}
           forceHover={clusterTargetId === item.highlight.id}
+          searchQuery={searchQuery}
           onSelect={onSelectHighlight ? () => onSelectHighlight(item.highlight.id) : undefined}
           onToggleSelect={
             onToggleSelectHighlight
@@ -515,6 +518,7 @@ export const ContentList: React.FC<ContentListProps> = ({
         activeHighlightId={activeHighlightId}
         selectedHighlightIds={selectedHighlightIds}
         enableDragReorder={enableDragReorder}
+        searchQuery={searchQuery}
         onToggle={() => {
           setExpandedClusters((prev) => {
             const next = new Set(prev);
