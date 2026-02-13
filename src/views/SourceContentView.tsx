@@ -13,6 +13,7 @@ import { ContentList } from "../components/ContentList";
 import type { MoveToItemData } from "../components/MoveToDropdown";
 import { SourceContentToolbar } from "../components/SourceContentToolbar";
 import { SourceTextPanel } from "../components/SourceTextPanel";
+import { SourceSearch } from "../components/SourceSearch";
 import { ActionBar } from "../components/ActionBar";
 import { FindRelatedArticlesButton } from "../components/FindRelatedArticlesButton";
 import { ArxivResultsPanel } from "../components/ArxivResultsPanel";
@@ -26,6 +27,7 @@ type SourceContentViewProps = {
   onClose: () => void;
   onHighlightColorChange?: (highlightId: string, colorHex: string) => void;
   onCreateHighlight?: (payload: CreateHighlightPayload) => Promise<void> | void;
+  onRemoveHighlight?: (highlightId: string) => void;
   selectedColor: string;
   onSelectedColorChange: (color: string) => void;
   documentColors: string[];
@@ -91,6 +93,7 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
     onClose,
     onHighlightColorChange,
     onCreateHighlight,
+    onRemoveHighlight,
     selectedColor,
     onSelectedColorChange,
     documentColors,
@@ -126,10 +129,15 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
   const [arxivLoading, setArxivLoading] = useState(false);
   const [arxivError, setArxivError] = useState<string | null>(null);
   const [showArxivPanel, setShowArxivPanel] = useState(false);
-    const [isTextFading, setIsTextFading] = useState(false);
-    const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-    const textScrollRef = useRef<HTMLDivElement | null>(null);
-    const pendingScrollTopRef = useRef<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isSearchActive, setIsSearchActive] = useState(false);
+  const [searchMatchCount, setSearchMatchCount] = useState(0);
+  const [searchMatchIndex, setSearchMatchIndex] = useState(0);
+  const [isTextFading, setIsTextFading] = useState(false);
+  const viewRootRef = useRef<HTMLDivElement | null>(null);
+  const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const textScrollRef = useRef<HTMLDivElement | null>(null);
+  const pendingScrollTopRef = useRef<number | null>(null);
 
 
   const normalizedApiBase = useMemo(() => apiBase.replace(/\/$/, ""), [apiBase]);
@@ -343,6 +351,19 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
   }, [activeId]);
 
   useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey)) return;
+      if (event.key.toLowerCase() !== "f") return;
+      const target = event.target as Node | null;
+      if (!viewRootRef.current || !target || !viewRootRef.current.contains(target)) return;
+      event.preventDefault();
+      setIsSearchActive(true);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  useEffect(() => {
     if (isActionMenuOpen) return;
     setIsActionMenuActive(false);
   }, [isActionMenuOpen]);
@@ -351,6 +372,37 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
     if (actionMenuIndex < menuItems.length) return;
     setActionMenuIndex(menuItems.length ? menuItems.length - 1 : 0);
   }, [actionMenuIndex, menuItems.length]);
+
+  const handleSearchOpen = useCallback(() => {
+    setIsSearchActive(true);
+  }, []);
+
+  const handleSearchClose = useCallback(() => {
+    setIsSearchActive(false);
+    setSearchQuery("");
+    setSearchMatchCount(0);
+    setSearchMatchIndex(0);
+  }, []);
+
+  const handleSearchQueryChange = useCallback((value: string) => {
+    setSearchQuery(value);
+    setIsSearchActive(true);
+    setSearchMatchIndex(0);
+  }, []);
+
+  const handlePrevMatch = useCallback(() => {
+    setSearchMatchIndex((prev) => {
+      if (searchMatchCount <= 0) return 0;
+      return (prev - 1 + searchMatchCount) % searchMatchCount;
+    });
+  }, [searchMatchCount]);
+
+  const handleNextMatch = useCallback(() => {
+    setSearchMatchIndex((prev) => {
+      if (searchMatchCount <= 0) return 0;
+      return (prev + 1) % searchMatchCount;
+    });
+  }, [searchMatchCount]);
 
   const registerItemRef = useCallback((highlightId: string, node: HTMLDivElement | null) => {
     if (node) {
@@ -804,7 +856,7 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
   );
 
   return (
-    <div className="min-h-screen bg-white">
+    <div ref={viewRootRef} className="min-h-screen bg-white">
       <div className="mx-auto w-full max-w-[1224px] px-4">
         {canShowPdfStrip && (
           <div className="pt-6">
@@ -872,6 +924,19 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
                 isTextFading && "fade-in"
               )}
             >
+              <div className="sticky top-0 z-10 bg-white pb-4">
+                <SourceSearch
+                  value={searchQuery}
+                  matchIndex={searchMatchIndex}
+                  matchCount={searchMatchCount}
+                  isActive={isSearchActive}
+                  onQueryChange={handleSearchQueryChange}
+                  onPrev={handlePrevMatch}
+                  onNext={handleNextMatch}
+                  onClose={handleSearchClose}
+                  onOpen={handleSearchOpen}
+                />
+              </div>
               {selectedHighlightIds.length > 0 && (
                 <div className="mb-4 flex items-center gap-2">
                   <FindRelatedArticlesButton
@@ -903,6 +968,7 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
                   systemColors={systemColors}
                   onHighlightColorChange={handleHighlightColorChange}
                   onCreateHighlight={onCreateHighlight}
+                  onRemoveHighlight={onRemoveHighlight}
                   sourceLabel={sourceLabel}
                   pdfHash={sourcePdfHash}
                   isLoading={isLoading}
