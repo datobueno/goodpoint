@@ -80,7 +80,7 @@ export const SourceSearch: React.FC<SourceSearchProps> = ({
         className="flex h-6 w-6 items-center justify-center text-[#171717]"
         aria-label="Open search"
       >
-        <Search className="h-5 w-5" />
+        <Search className="h-6 w-6" />
       </button>
       <input
         ref={inputRef}
@@ -110,7 +110,7 @@ export const SourceSearch: React.FC<SourceSearchProps> = ({
             className="flex h-6 w-6 items-center justify-center text-[#171717] disabled:opacity-40"
             aria-label="Previous match"
           >
-            <ChevronUp className="h-5 w-5" />
+            <ChevronUp className="h-6 w-6" />
           </button>
           <button
             type="button"
@@ -119,7 +119,7 @@ export const SourceSearch: React.FC<SourceSearchProps> = ({
             className="flex h-6 w-6 items-center justify-center text-[#171717] disabled:opacity-40"
             aria-label="Next match"
           >
-            <ChevronDown className="h-5 w-5" />
+            <ChevronDown className="h-6 w-6" />
           </button>
           <div className="h-4 w-px bg-neutral-200" />
           <button
@@ -128,7 +128,7 @@ export const SourceSearch: React.FC<SourceSearchProps> = ({
             className="flex h-6 w-6 items-center justify-center text-[#171717]"
             aria-label="Close search"
           >
-            <X className="h-5 w-5" />
+            <X className="h-6 w-6" />
           </button>
         </div>
       )}
