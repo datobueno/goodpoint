@@ -47,6 +47,60 @@ export const fetchHighlights = async (pdfHash?: string) => {
   return response.json();
 };
 
+export const createHighlight = async (payload: {
+  highlightedText: string;
+  embeddedText: string;
+  line: number;
+  source: string;
+  color: string;
+  pdfHash?: string;
+  page?: number;
+  spaceId?: string;
+  spaceIds?: string[];
+}) => {
+  const response = await fetch(`${API_BASE}/api/highlights`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      highlighted_text: payload.highlightedText,
+      embedded_text: payload.embeddedText,
+      line: payload.line,
+      source: payload.source,
+      color: payload.color,
+      pdf_hash: payload.pdfHash,
+      page: payload.page,
+      space_id: payload.spaceId,
+      space_ids: payload.spaceIds
+    })
+  });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+};
+
+export const updateHighlightColor = async (highlightId: string, color: string) => {
+  const response = await fetch(`${API_BASE}/api/highlights/${highlightId}/color`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ color })
+  });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+};
+
+export const deleteHighlight = async (highlightId: string) => {
+  const response = await fetch(`${API_BASE}/api/highlights/${highlightId}`, {
+    method: "DELETE"
+  });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+};
+
 export const searchHighlights = async (params: {
   query?: string;
   sources?: string;

@@ -24,7 +24,8 @@ import {
   SidebarTrigger
 } from "./components/ui/sidebar";
 import { useHighlights, usePdfUpload } from "./hooks";
-import { fetchSourceList } from "./lib/api";
+import { createHighlight, deleteHighlight, fetchSourceList, updateHighlightColor } from "./lib/api";
+import { mapColorToHex as mapColorNameToHex } from "./lib/colorMap";
 import { mapColorToHex, createSlide } from "./lib/utils";
 import type { Slide, HighlightCluster, SourceListItem } from "./types";
 
@@ -68,6 +69,9 @@ function AppRefactored() {
   const isTestRoute = typeof window !== "undefined" && window.location.pathname === "/test";
   const [localClusters, setLocalClusters] = useState<HighlightCluster[]>([]);
   const localClusterIndex = useRef(1);
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
+  const pendingDeleteTimersRef = useRef<Record<string, number>>({});
+  const DELETE_TOAST_DURATION_MS = 5000;
 
   const demoSlides = useMemo<Slide[]>(() => {
     const createdAt = new Date().toISOString();
@@ -380,10 +384,6 @@ function AppRefactored() {
     setSlides(prev => prev.map(s => s.id === id ? { ...s, sourceTerm: color } : s));
   }, []);
 
-  const handleUpdateColorHex = useCallback((id: string, colorHex: string) => {
-    setSlides(prev => prev.map(s => s.id === id ? { ...s, colorHex } : s));
-  }, []);
-
   const handleReorder = useCallback((activeId: string, overId: string) => {
     setSlides(prev => {
       const oldIndex = prev.findIndex(s => s.id === activeId);
@@ -566,10 +566,53 @@ function AppRefactored() {
     );
   }, []);
 
-  const handleCreateHighlight = useCallback(async (data: any) => {
-    // Implementation would call API
-    toast.success("Highlight creado");
-  }, []);
+  const handleCreateHighlight = useCallback(
+    async (data: any) => {
+      try {
+        await createHighlight(data);
+        toast.success("Highlight creado");
+        await Promise.all([fetchHighlights(), fetchSources()]);
+      } catch (err) {
+        toast.error("No se pudo crear el highlight");
+      }
+    },
+    [fetchHighlights, fetchSources]
+  );
+
+  const handleRemoveHighlight = useCallback(
+    (id: string) => {
+      if (!id) return;
+      setPendingDeleteIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      const existingTimeout = pendingDeleteTimersRef.current[id];
+      if (existingTimeout) {
+        window.clearTimeout(existingTimeout);
+      }
+      const timeoutId = window.setTimeout(async () => {
+        try {
+          await deleteHighlight(id);
+          await Promise.all([fetchHighlights(), fetchSources()]);
+        } catch (err) {
+          toast.error("No se pudo eliminar el highlight");
+        } finally {
+          setPendingDeleteIds((prev) => prev.filter((hid) => hid !== id));
+          delete pendingDeleteTimersRef.current[id];
+        }
+      }, DELETE_TOAST_DURATION_MS);
+      pendingDeleteTimersRef.current[id] = timeoutId;
+      toast.success("Highlight eliminado", {
+        duration: DELETE_TOAST_DURATION_MS,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            window.clearTimeout(timeoutId);
+            delete pendingDeleteTimersRef.current[id];
+            setPendingDeleteIds((prev) => prev.filter((hid) => hid !== id));
+          }
+        }
+      });
+    },
+    [DELETE_TOAST_DURATION_MS, fetchHighlights, fetchSources]
+  );
 
   // ========== Computed Values ==========
   const isPdfProcessing = uploadStatus === "loading";
@@ -581,6 +624,53 @@ function AppRefactored() {
   }, [slides]);
 
   const systemColors = ["interesante", "buscar", "termino clave", "ejemplo"];
+  const colorPalette = useMemo(
+    () => (documentColorOptions.length ? documentColorOptions : systemColors),
+    [documentColorOptions, systemColors]
+  );
+
+  const resolveColorNameFromHex = useCallback(
+    (hex: string) => {
+      const normalized = hex.trim().toLowerCase();
+      if (!normalized) return "";
+      const match = colorPalette.find(
+        (color) => {
+          const name = color.trim().toLowerCase();
+          if (name === "sin color") return false;
+          const resolvedHex = mapColorNameToHex(color).toLowerCase();
+          if (resolvedHex === "#ffd400" && name !== "interesante") return false;
+          return resolvedHex === normalized;
+        }
+      );
+      return match || "";
+    },
+    [colorPalette]
+  );
+
+  const handleUpdateColorHex = useCallback(
+    async (id: string, colorHex: string) => {
+      const colorName = resolveColorNameFromHex(colorHex);
+      if (!colorName) {
+        toast.error("Color no permitido");
+        return;
+      }
+      setSlides((prev) =>
+        prev.map((slide) =>
+          slide.id === id
+            ? { ...slide, sourceTerm: colorName, color_hex: colorHex, colorHex }
+            : slide
+        )
+      );
+      try {
+        await updateHighlightColor(id, colorName);
+        await fetchHighlights();
+      } catch (err) {
+        toast.error("No se pudo actualizar el color");
+        await fetchHighlights();
+      }
+    },
+    [fetchHighlights, resolveColorNameFromHex]
+  );
 
   const visibleSlides = useMemo(() => {
     if (selectedFilter === "all") return slides;
@@ -592,26 +682,28 @@ function AppRefactored() {
     const sourceItems = isTestRoute
       ? (slides.length ? slides : demoSlides)
       : (forceSourceView ? demoSlides : slides);
+    let filtered = sourceItems;
+
     // Filter highlights for source view
     if (resolvedSourceView.pdfHash) {
-      return sourceItems.filter((h) => h.pdf_hash === resolvedSourceView.pdfHash);
-    }
-    // Space view - show highlights that belong to this space
-    if (resolvedSourceView.sourceKey?.startsWith("space:")) {
+      filtered = filtered.filter((h) => h.pdf_hash === resolvedSourceView.pdfHash);
+    } else if (resolvedSourceView.sourceKey?.startsWith("space:")) {
       const spaceId = resolvedSourceView.sourceKey.replace("space:", "");
-      return sourceItems.filter((h) => h.spaceIds?.includes(spaceId));
+      filtered = filtered.filter((h) => h.spaceIds?.includes(spaceId));
+    } else if (resolvedSourceView.sourceKey === "all") {
+      filtered = filtered;
+    } else if (resolvedSourceView.sourceKey) {
+      filtered = filtered.filter((h) => h.article === resolvedSourceView.sourceKey);
+    } else if (resolvedSourceView.highlightId) {
+      filtered = filtered.filter((h) => h.id === resolvedSourceView.highlightId);
     }
-    if (resolvedSourceView.sourceKey === "all") {
-      return sourceItems;
+
+    if (pendingDeleteIds.length) {
+      const pendingSet = new Set(pendingDeleteIds);
+      filtered = filtered.filter((h) => !pendingSet.has(h.id));
     }
-    if (resolvedSourceView.sourceKey) {
-      return sourceItems.filter((h) => h.article === resolvedSourceView.sourceKey);
-    }
-    if (resolvedSourceView.highlightId) {
-      return sourceItems.filter((h) => h.id === resolvedSourceView.highlightId);
-    }
-    return sourceItems;
-  }, [demoSlides, forceSourceView, isTestRoute, resolvedSourceView, slides]);
+    return filtered;
+  }, [demoSlides, forceSourceView, isTestRoute, pendingDeleteIds, resolvedSourceView, slides]);
 
   const resolvedClusters = useMemo(() => {
     return localClusters;
@@ -705,6 +797,7 @@ function AppRefactored() {
             onClose={handleCloseSourcePanel}
             onHighlightColorChange={handleUpdateColorHex}
             onCreateHighlight={handleCreateHighlight}
+            onRemoveHighlight={handleRemoveHighlight}
             selectedColor={selectedFilter}
             onSelectedColorChange={setSelectedFilter}
             documentColors={documentColorOptions}
