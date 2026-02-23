@@ -43,3 +43,11 @@ structures_cache/
 
 # Build artifacts
 public/data/
+
+# Local tooling / specs (do not commit)
+.ai/
+.claude/
+.codex/
+.cursor/
+specs/
+AGENTS.md

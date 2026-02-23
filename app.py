@@ -106,11 +106,10 @@ cors_kwargs = {
     "allow_credentials": True,
     "allow_methods": ["*"],
     "allow_headers": ["*"],
+    "allow_origin_regex": r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"
 }
 if allowed_origins:
     cors_kwargs["allow_origins"] = allowed_origins
-else:
-    cors_kwargs["allow_origin_regex"] = r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"
 
 app.add_middleware(CORSMiddleware, **cors_kwargs)
 
@@ -1433,6 +1432,70 @@ async def update_highlight_color_label(
         raise http_error(500, "UPDATE_ERROR", f"Error updating color label: {exc}") from exc
 
 
+@app.put("/api/highlights/{highlight_id}/color")
+async def update_highlight_color(
+    highlight_id: str,
+    payload: UpdateHighlightColorRequest
+):
+    color_raw = str(payload.color or "").strip()
+    if not color_raw:
+        raise http_error(400, "INVALID_COLOR", "Color requerido.")
+    color_norm = color_raw.lower()
+    if color_norm not in BASE_COLORS:
+        raise http_error(400, "INVALID_COLOR", "Color no permitido.")
+
+    store_path, highlights = load_highlights_store()
+    updated = None
+    for item in highlights:
+        if str(item.get("id") or "") == highlight_id:
+            item["color"] = color_raw
+            try:
+                rgb = color_name_to_rgb(color_raw)
+                item["color_hex"] = rgb_to_hex(rgb)
+            except Exception:
+                item["color_hex"] = None
+            updated = item
+            break
+
+    if not updated:
+        raise http_error(404, "NOT_FOUND", f"Highlight {highlight_id} not found")
+
+    save_highlights_store(store_path, highlights)
+    return {
+        "highlight_id": highlight_id,
+        "color": updated.get("color"),
+        "color_hex": updated.get("color_hex")
+    }
+
+
+@app.delete("/api/highlights/{highlight_id}")
+async def delete_highlight(highlight_id: str):
+    store_path, highlights = load_highlights_store()
+    next_highlights = [
+        item for item in highlights
+        if str(item.get("id") or "") != highlight_id
+    ]
+    if len(next_highlights) == len(highlights):
+        raise http_error(404, "NOT_FOUND", f"Highlight {highlight_id} not found")
+
+    save_highlights_store(store_path, next_highlights)
+
+    cluster_assignments = load_cluster_assignments()
+    cluster_assignments = [
+        item for item in cluster_assignments
+        if str(item.get("highlight_id") or "") != highlight_id
+    ]
+    save_cluster_assignments(cluster_assignments)
+
+    space_assignments = load_space_assignments()
+    space_assignments = [
+        item for item in space_assignments
+        if str(item.get("highlight_id") or "") != highlight_id
+    ]
+    save_space_assignments(space_assignments)
+
+    return {"highlight_id": highlight_id, "deleted": True}
+
 class GroupHighlightsPayload(BaseModel):
     term: str = Field(..., min_length=1, max_length=200)
     top_k: int = Field(DEFAULT_TOP_K, ge=1, le=200)
@@ -1925,7 +1988,9 @@ async def search_highlights(
             return True
         source_val = str(highlight.get("source") or highlight.get("article") or "").strip()
         source_key = source_val.lower()
-        return any(src.lower() in source_final for src in sources_final)
+        if not source_key:
+            return False
+        return any(src.lower() in source_key for src in sources_final)
 
     def matches_color(highlight: Dict[str, Any]) -> bool:
         if not colors_final:
