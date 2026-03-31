@@ -1,6 +1,6 @@
 # Governance
 
-Highlights Clean currently follows a maintainer-led governance model.
+goodpoint currently follows a maintainer-led governance model.
 
 ## Maintainer Responsibilities
 
@@ -25,4 +25,3 @@ Contributors can participate through:
 - roadmap discussions
 
 As the project matures, governance can evolve toward a broader maintainer model.
-

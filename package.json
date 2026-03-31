@@ -1,6 +1,6 @@
 {
-  "name": "highlights-clean",
-  "version": "1.0.0",
+  "name": "goodpoint",
+  "version": "0.1.0",
   "description": "Research workflow tool for turning highlighted PDFs into a navigable knowledge workspace.",
   "private": true,
   "license": "AGPL-3.0-or-later",

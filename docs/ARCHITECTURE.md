@@ -2,7 +2,7 @@
 
 ## Overview
 
-Highlights Clean is a two-surface application:
+goodpoint is a two-surface application:
 
 - a React client for review and interaction
 - a FastAPI backend for PDF processing and APIs

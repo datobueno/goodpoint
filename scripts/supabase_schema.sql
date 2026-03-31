@@ -1,4 +1,4 @@
--- Supabase Schema for highlights-clean
+-- Supabase Schema for goodpoint
 -- Execute this in: https://supabase.com/dashboard/project/ekvavbrelpdtxjdggnge/sql/new
 
 -- 1. Create sources table

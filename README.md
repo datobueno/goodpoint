@@ -1,6 +1,10 @@
-# Highlights Clean
+# goodpoint
 
-Highlights Clean is a research workflow tool for turning highlighted PDFs into a navigable knowledge workspace.
+[![CI](https://github.com/datobueno/goodpoint/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/datobueno/goodpoint/actions/workflows/ci.yml)
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-v0.1.0-black.svg)](CHANGELOG.md)
+
+goodpoint is an open-source research workflow tool for turning highlighted PDFs into a navigable knowledge workspace.
 
 The project currently provides:
 
@@ -10,7 +14,7 @@ The project currently provides:
 
 ## Project Status
 
-This repository is being cleaned up for public release.
+This repository is now prepared for a first public release.
 
 The official app surface is:
 

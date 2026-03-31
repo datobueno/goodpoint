@@ -26,7 +26,7 @@ ARXIV_REQUEST_TIMEOUT_SECONDS = 45
 ARXIV_MAX_RETRIES = 2
 ARXIV_RETRY_DELAY_SECONDS = 2
 ARXIV_RATE_LIMIT_SECONDS = 3
-ARXIV_USER_AGENT = "highlights-clean/1.0 (arxiv integration)"
+ARXIV_USER_AGENT = "goodpoint/0.1.0 (arxiv integration)"
 
 # Cache directory
 CACHE_DIR = str(GENERATED_DIR / "arxiv_cache")

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0 - 2026-03-31
+
 ### Changed
 
 - established a single canonical app surface

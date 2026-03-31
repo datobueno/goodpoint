@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for contributing to Highlights Clean.
+Thanks for contributing to goodpoint.
 
 ## Scope
 
@@ -48,4 +48,3 @@ Please include:
 ## Areas Under Cleanup
 
 Some legacy files still exist in the repo. Unless a PR is specifically about migration or archival, contributors should prefer the canonical app surface documented in the README.
-
