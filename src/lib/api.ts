@@ -115,7 +115,7 @@ export const searchHighlights = async (params: {
   if (params.pages) searchParams.set("pages", params.pages);
   if (params.fuzzyThreshold) searchParams.set("fuzzy_threshold", params.fuzzyThreshold.toString());
 
-  const response = await fetch(`${API_BASE}/api/search-highlights?${searchParams}`);
+  const response = await fetch(`${API_BASE}/api/highlights/search?${searchParams}`);
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
@@ -170,7 +170,7 @@ export const fetchClusters = async () => {
 };
 
 export const createCluster = async (name?: string) => {
-  const response = await fetch(`${API_BASE}/api/create-cluster`, {
+  const response = await fetch(`${API_BASE}/api/clusters`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name })
@@ -182,7 +182,7 @@ export const createCluster = async (name?: string) => {
 };
 
 export const updateCluster = async (clusterId: string, data: { name?: string; color?: string; description?: string }) => {
-  const response = await fetch(`${API_BASE}/api/update-cluster/${clusterId}`, {
+  const response = await fetch(`${API_BASE}/api/clusters/${clusterId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data)

@@ -43,6 +43,8 @@ type SlidesBoardProps = {
       message?: string;
       description?: string;
       highlights?: { id: string; text: string; color: string; score?: number }[];
+      definitions?: { id: string; text: string; score?: number }[];
+      examples?: { id: string; text: string; score?: number }[];
     }
   >;
   onPdfFilesSelected: (files: File[]) => void;

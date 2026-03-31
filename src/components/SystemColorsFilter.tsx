@@ -15,7 +15,7 @@ export const SystemColorsFilter: React.FC<SystemColorsFilterProps> = ({
 }) => (
   <div
     className={cn(
-      "flex flex-col items-start gap-3 overflow-x-visible overflow-y-hidden transition-[max-height,opacity,margin-top] duration-[180ms] ease-out",
+      "flex flex-col items-start gap-3 overflow-x-visible overflow-y-hidden transition-[max-height,opacity,margin-top] duration-200 ease-out",
       isVisible ? "mt-3 max-h-[320px] opacity-100" : "mt-0 max-h-0 opacity-0 pointer-events-none"
     )}
     aria-hidden={!isVisible}

@@ -197,7 +197,7 @@ export const SearchResultItem = ({
         }
       }}
       className={cn(
-        "group relative isolate flex w-full flex-col items-start gap-6 rounded-sm px-2 py-2 transition-transform duration-[180ms] ease-out",
+        "group relative isolate flex w-full flex-col items-start gap-6 rounded-sm px-2 py-2 transition-transform duration-200 ease-out",
         isSelectable && "cursor-pointer",
         active && "translate-x-8 pl-4"
       )}

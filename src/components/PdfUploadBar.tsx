@@ -1,5 +1,5 @@
 import React from "react";
-import { FilePlus2, Loader2, AlertTriangle, Trash2, FileType2 } from "lucide-react";
+import { FilePlus2, Loader2, Trash2, FileType2 } from "lucide-react";
 
 type PdfUploadBarProps = {
   selectedFiles: File[];

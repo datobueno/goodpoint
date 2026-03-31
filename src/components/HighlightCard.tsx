@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useCallback, useState, useEffect } from "react";
+import React, { useMemo } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "../lib/utils";
@@ -174,7 +174,7 @@ export const HighlightCard: React.FC<HighlightCardProps> = ({
       style={style}
       onClick={handleClick}
       className={cn(
-        "transition-all duration-[180ms] ease-out",
+        "transition-all duration-200 ease-out",
         isDragging && "opacity-60"
       )}
     >

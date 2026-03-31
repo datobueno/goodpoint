@@ -1,8 +1,10 @@
 import os
 import requests
 from dotenv import load_dotenv
+from pathlib import Path
 
 load_dotenv()
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 url = os.getenv('SUPABASE_URL')
 key = os.getenv('SUPABASE_SERVICE_KEY')
 
@@ -22,6 +24,5 @@ response = requests.get(f'{url}/rest/v1/highlights?limit=1', headers=headers)
 print(f"  highlights: {'✓ existe' if response.status_code == 200 else '✗ no existe'}")
 
 print("\n[2/2] Para crear las tablas, copia el SQL completo del archivo:")
-print("  /Users/lombi/Documents/highlights-clean/scripts/supabase_schema.sql")
+print(f"  {PROJECT_ROOT / 'scripts' / 'supabase_schema.sql'}")
 print(f"\nY ejecútalo en: https://supabase.com/dashboard/project/ekvavbrelpdtxjdggnge/sql/new")
-

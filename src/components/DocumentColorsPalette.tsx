@@ -50,9 +50,10 @@ export const DocumentColorsPalette: React.FC<DocumentColorsPaletteProps> = ({
   <div className="flex items-center gap-2">
     {documentColors.map((colorName, index) => {
       const colorHex = mapColorToHexLocal(colorName);
-      const isSelected =
+      const isSelected = Boolean(
         (selectedColor && selectedColor === colorName) ||
-        (selectedHex && selectedHex.toLowerCase() === colorHex.toLowerCase());
+          (selectedHex && selectedHex.toLowerCase() === colorHex.toLowerCase())
+      );
 
       return (
         <button

@@ -14,6 +14,7 @@ ENV/
 # Node
 node_modules/
 dist/
+storybook-static/
 .DS_Store
 
 # Environment variables
@@ -46,6 +47,7 @@ public/data/
 
 # Local tooling / specs (do not commit)
 .ai/
+.agents/
 .claude/
 .codex/
 .cursor/

@@ -54,36 +54,6 @@ type SourceContentViewProps = {
   onNavigateToSpace?: (spaceId: string) => void;
 };
 
-type DocumentStructure = {
-  pages?: Array<{
-    blocks?: Array<{
-      lines?: Array<{
-        spans?: Array<{ text?: string }>;
-      }>;
-    }>;
-  }>;
-};
-
-const extractFullText = (structure: DocumentStructure | null) => {
-  if (!structure?.pages?.length) return "";
-  const lines: string[] = [];
-  structure.pages.forEach((page, pageIndex) => {
-    page.blocks?.forEach((block) => {
-      block.lines?.forEach((line) => {
-        const lineText = (line.spans || [])
-          .map((span) => span.text || "")
-          .join("");
-        lines.push(lineText);
-      });
-      lines.push("");
-    });
-    if (pageIndex < structure.pages!.length - 1) {
-      lines.push("");
-    }
-  });
-  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-};
-
 export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
   const {
     apiBase,
@@ -145,18 +115,11 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
     () => {
       // Priorizar el hash subido manualmente
       if (uploadedPdfHash) {
-        console.log('[SourceContentView] Using uploadedPdfHash:', uploadedPdfHash);
         return uploadedPdfHash;
       }
       
       // Fallback: buscar en highlights
-      if (highlights.length > 0) {
-        console.log('[SourceContentView] First highlight keys:', Object.keys(highlights[0]));
-        console.log('[SourceContentView] First highlight full:', JSON.stringify(highlights[0], null, 2));
-      }
-      const hash = highlights.find((item) => item.pdf_hash)?.pdf_hash;
-      console.log('[SourceContentView] sourcePdfHash from highlights:', hash, 'highlights count:', highlights.length);
-      return hash;
+      return highlights.find((item) => item.pdf_hash)?.pdf_hash;
     },
     [highlights, uploadedPdfHash]
   );
@@ -743,9 +706,7 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
       setIsLoading(true);
       setLoadError(null);
       try {
-        console.log('[SourceContentView] Loading source content for hash:', sourcePdfHash);
         const data = await fetchSourceFullContent(sourcePdfHash);
-        console.log('[SourceContentView] Loaded source content:', data);
         
         // Extraer texto de la nueva estructura: pages[].blocks[].text
         const text = data.content?.pages
@@ -753,9 +714,7 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
             page.blocks?.map((block: any) => block.text).join("\n\n") || ""
           )
           .join("\n\n\n") || "";
-        
-        console.log('[SourceContentView] Extracted text length:', text.length);
-        
+
         if (isMounted) {
           setFullText(text);
         }

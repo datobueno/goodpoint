@@ -408,7 +408,7 @@ def process_folder(folder_path, conceptos=None, umbral=0.75):
             texto_raw = entry['texto']
             texto_clean = re.sub(r'^\s*\[\d+(?:\.\d+)?\]\s*', '', texto_raw).strip()
             
-            # Normalizar: MISMA lógica que app.py normalize_embedded_text_display
+            # Normalizar: misma lógica que el normalizador de embedded_text del backend
             def normalize_line_breaks(text):
                 if not text:
                     return text

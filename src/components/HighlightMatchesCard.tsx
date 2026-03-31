@@ -365,7 +365,7 @@ export const HighlightMatchesCard: React.FC<HighlightMatchesCardProps> = ({
     };
   }, [filteredMatches.length, hasMagicResult, isLoading, matchLabelText, onMagicClick]);
   const collapsedRowClasses = cn(
-    "mt-2 flex h-6 items-center justify-start text-[12px] font-medium leading-[16px] text-black transition-opacity duration-[180ms] ease-out",
+    "mt-2 flex h-6 items-center justify-start text-[12px] font-medium leading-[16px] text-black transition-opacity duration-200 ease-out",
     collapsedStatus.isAction ? "cursor-pointer hover:opacity-70" : "cursor-default"
   );
   const toggle = useCallback(() => {
@@ -462,7 +462,7 @@ export const HighlightMatchesCard: React.FC<HighlightMatchesCardProps> = ({
           onClick={handleToggleClick}
           aria-expanded={isExpanded}
           className={cn(
-            "relative z-10 flex w-full flex-col gap-6 text-left transition-all duration-[180ms] ease-out",
+            "relative z-10 flex w-full flex-col gap-6 text-left transition-all duration-200 ease-out",
             "focus:outline-none focus-visible:outline-none",
             muted && !isExpanded ? "text-neutral-500" : "text-neutral-900"
           )}
@@ -487,7 +487,7 @@ export const HighlightMatchesCard: React.FC<HighlightMatchesCardProps> = ({
             >
               <span
                 className={cn(
-                  "block overflow-hidden whitespace-nowrap text-ellipsis transition-[max-width] duration-[180ms] ease-out",
+                  "block overflow-hidden whitespace-nowrap text-ellipsis transition-[max-width] duration-200 ease-out",
                   isTitleExpanded ? "max-w-[520px]" : "max-w-[217px]"
                 )}
               >

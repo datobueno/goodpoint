@@ -262,11 +262,19 @@ export const ContentList: React.FC<ContentListProps> = ({
 
   const getClientPoint = (event: Event | null) => {
     if (!event) return null;
-    if ("touches" in event && event.touches?.length) {
-      return { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    if ("touches" in event) {
+      const touchEvent = event as TouchEvent;
+      const firstTouch = touchEvent.touches.item(0);
+      if (firstTouch) {
+        return { x: firstTouch.clientX, y: firstTouch.clientY };
+      }
     }
-    if ("changedTouches" in event && event.changedTouches?.length) {
-      return { x: event.changedTouches[0].clientX, y: event.changedTouches[0].clientY };
+    if ("changedTouches" in event) {
+      const touchEvent = event as TouchEvent;
+      const firstChangedTouch = touchEvent.changedTouches.item(0);
+      if (firstChangedTouch) {
+        return { x: firstChangedTouch.clientX, y: firstChangedTouch.clientY };
+      }
     }
     if ("clientX" in event && "clientY" in event) {
       const pointer = event as MouseEvent;
@@ -474,7 +482,7 @@ export const ContentList: React.FC<ContentListProps> = ({
     if (onReorder) {
       const nodes = nextIds
         .map((id) => itemsById.get(id))
-        .filter(Boolean)
+        .filter((item): item is ContentItem => Boolean(item))
         .map((item) => renderItem(item, false));
       onReorder(nodes);
     }

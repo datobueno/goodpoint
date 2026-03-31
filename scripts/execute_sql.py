@@ -1,8 +1,10 @@
 import os
 import psycopg2
 from dotenv import load_dotenv
+from pathlib import Path
 
 load_dotenv()
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 url = os.getenv('SUPABASE_URL')
 password = os.getenv('DATABASE_PASSWORD')
@@ -18,7 +20,7 @@ conn_string = f"postgresql://{user}:{password}@{host}:5432/postgres"
 
 print(f"[SQL] Conectando a Supabase PostgreSQL...")
 
-with open('/Users/lombi/Documents/highlights-clean/scripts/supabase_schema.sql', 'r') as f:
+with open(PROJECT_ROOT / 'scripts' / 'supabase_schema.sql', 'r') as f:
     sql = f.read()
 
 try:

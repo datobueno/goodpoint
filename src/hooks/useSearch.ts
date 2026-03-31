@@ -26,7 +26,17 @@ export const useSearch = () => {
     
     try {
       const data = await api.searchHighlights(params);
-      setResults(data.results || []);
+      const grouped: Array<{ highlights?: HighlightItem[] }> = Array.isArray(data?.grouped_results)
+        ? data.grouped_results
+        : [];
+      const flattened: HighlightItem[] = [];
+
+      grouped.forEach((group) => {
+        if (Array.isArray(group?.highlights)) {
+          flattened.push(...group.highlights);
+        }
+      });
+      setResults(flattened);
       return data;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Search failed");

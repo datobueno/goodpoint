@@ -1,7 +1,7 @@
 /**
  * useHighlights - Custom hook for highlights state management
  */
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import * as api from "../lib/api";
 
 export type HighlightItem = {

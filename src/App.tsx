@@ -26,7 +26,7 @@ import {
 import { useHighlights, usePdfUpload } from "./hooks";
 import { createHighlight, deleteHighlight, fetchSourceList, updateHighlightColor } from "./lib/api";
 import { mapColorToHex as mapColorNameToHex } from "./lib/colorMap";
-import { mapColorToHex, createSlide } from "./lib/utils";
+import { mapColorToHex } from "./lib/utils";
 import type { Slide, HighlightCluster, SourceListItem } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
@@ -42,12 +42,14 @@ type MagicStatus = {
   message?: string;
   description?: string;
   highlights?: Array<{ id: string; text: string; color: string; score?: number }>;
+  definitions?: Array<{ id: string; text: string; score?: number }>;
+  examples?: Array<{ id: string; text: string; score?: number }>;
 };
 
 function AppRefactored() {
   // ========== Hooks ==========
   const { highlights, fetchHighlights: loadHighlights } = useHighlights();
-  const { uploadPdfs, status: uploadStatus, progress, reset: resetUpload } = usePdfUpload();
+  const { uploadPdfs, status: uploadStatus } = usePdfUpload();
 
   // ========== Local State ==========
   const [slides, setSlides] = useState<Slide[]>([]);
@@ -65,7 +67,7 @@ function AppRefactored() {
   const [selectedFilter, setSelectedFilter] = useState("all");
   const [magicStatuses, setMagicStatuses] = useState<Record<string, MagicStatus>>({});
   const [spaces, setSpaces] = useState<Array<{ id: string; name: string; count: number }>>([]);
-  const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
+  const [, setActiveSpaceId] = useState<string | null>(null);
   const isTestRoute = typeof window !== "undefined" && window.location.pathname === "/test";
   const [localClusters, setLocalClusters] = useState<HighlightCluster[]>([]);
   const localClusterIndex = useRef(1);
@@ -186,7 +188,7 @@ function AppRefactored() {
         lineEnd: h.lineEnd,
         positionConfidence: h.positionConfidence,
         embedding_text: h.embedding_text,
-        color_hex: h.color_hex || h.colorHex || mapColorToHex(h.color),
+        color_hex: h.colorHex || mapColorToHex(h.color),
         isParagraphStart: h.isParagraphStart,
         paragraph: h.paragraph,
         highlight_parts: h.highlight_parts,
@@ -249,12 +251,8 @@ function AppRefactored() {
 
     try {
       const result = await uploadPdfs(pdfFiles);
-      console.log('[App] Upload result:', result);
-      
       // Extraer pdf_hash del resultado
       const pdfHash = result?.pdf_hash || result?.data?.pdf_hash || result?.[0]?.pdf_hash;
-      console.log('[App] Extracted pdf_hash:', pdfHash);
-      
       if (pdfHash) {
         setUploadedPdfHash(pdfHash);
       }

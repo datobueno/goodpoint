@@ -1,4 +1,4 @@
-# Endpoint GET /api/highlights para agregar a app.py
+# Endpoint GET /api/highlights para agregar a backend/main.py
 # Insertar ANTES de la línea 1429 (@app.post("/api/highlights"))
 
 @app.get("/api/highlights")

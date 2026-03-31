@@ -544,7 +544,9 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
                 systemColors={systemColors}
                 selectedHex={
                   segments.find(
-                    (segment) =>
+                    (
+                      segment
+                    ): segment is Extract<SourceSegment, { type: "highlight" }> =>
                       segment.type === "highlight" && segment.id === openPickerHighlightId
                   )?.colorHex
                 }

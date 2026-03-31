@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Script para agregar endpoint GET /api/highlights al app.py"""
+"""Script para agregar endpoint GET /api/highlights al backend principal."""
 
 import sys
+from pathlib import Path
 
-# Leer app.py
-with open('/Users/lombi/Documents/highlights-clean/app.py', 'r') as f:
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+APP_PATH = PROJECT_ROOT / "backend" / "main.py"
+
+# Leer backend/main.py
+with open(APP_PATH, 'r') as f:
     lines = f.readlines()
 
 # Buscar línea donde está @app.post("/api/highlights")
@@ -52,8 +57,8 @@ async def get_highlights(
 # Insertar el código
 lines.insert(insert_line, endpoint_code)
 
-# Escribir app.py modificado
-with open('/Users/lombi/Documents/highlights-clean/app.py', 'w') as f:
+# Escribir backend/main.py modificado
+with open(APP_PATH, 'w') as f:
     f.writelines(lines)
 
 print(f"✅ Endpoint GET /api/highlights agregado en línea {insert_line + 1}")

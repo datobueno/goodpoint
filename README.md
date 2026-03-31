@@ -1,71 +1,106 @@
-# Key Terms Slides (shadcn)
+# Highlights Clean
 
-SPA en React + TypeScript (Vite + Tailwind/shadcn) que importa CSV/Excel (todas las hojas), filtra filas con columna `Color` = `término clave` y genera una slide por texto. Si no existe la columna `Color`, usa el header `Key Terms catalogados` (o `Key Terms`) como fallback.
+Highlights Clean is a research workflow tool for turning highlighted PDFs into a navigable knowledge workspace.
 
-## Cómo correr (SPA)
-- `npm install`
-- `npm run dev`
-- Abrir `http://localhost:5173`
+The project currently provides:
 
-> Todo el parseo es client-side (PapaParse para CSV, xlsx para Excel). No hay backend.
+- a React + Vite frontend for browsing, searching, grouping and reviewing highlights
+- a FastAPI backend for PDF ingestion, highlight extraction and source-content inspection
+- optional integrations for Supabase persistence and related-article discovery
 
-## Backend opcional (PDFs → términos desde subrayados verdes)
-- `python3 -m venv .venv && source .venv/bin/activate`
-- `pip install -r requirements.txt`
-- `python3 -m uvicorn app:app --reload`
-- Endpoint: `POST /api/analyze-colors` (multipart, máx 10 PDFs, máx 25 MB c/u). Ejecuta `scripts/extraer_subrayados.py`, lee `resumen_highlights.xlsx` y devuelve colores detectados (columna `Color`): `{"colors":[{"hex":"#00FF00","rgb":[0,255,0],"count":12,"defaultName":"Término clave"}],"meta":{"filesProcessed":n,"annotationsScanned":m}}`
-- Endpoint: `POST /api/process-pdfs` (multipart, máx 10 PDFs, máx 25 MB c/u). Ejecuta `scripts/extraer_subrayados.py` sobre los PDFs, lee el Excel generado (`resumen_highlights.xlsx`) y devuelve los textos con color “Término clave”. Respuesta: `{"terms":[...],"count":n,"files_processed":m,"message":...}`
-- Frontend llama a `VITE_API_BASE` (por defecto `http://localhost:8000`). Si cambias el puerto, exporta `VITE_API_BASE` antes de `npm run dev`.
-- Ejemplo curl:
-  ```bash
-  # Detectar colores
-  curl -X POST http://localhost:8000/api/analyze-colors \
-    -F "files=@/ruta/a/archivo.pdf" \
-    -H "Accept: application/json"
+## Project Status
 
-  # Extraer términos “Término clave”
-  curl -X POST http://localhost:8000/api/process-pdfs \
-    -F "files=@/ruta/a/archivo.pdf" \
-    -H "Accept: application/json"
-  ```
+This repository is being cleaned up for public release.
 
-## Estructura nueva
-- `index.html`: entry Vite.
-- `src/App.tsx`: flujo principal.
-- `src/lib/parseFile.ts`: parsing de todas las hojas + filtro por `Color = término clave` (fallback a `Key Terms`).
-- `src/components/FileImportBar.tsx`: selector de archivo + botón Importar.
-- `src/components/PdfUploadBar.tsx`: selector múltiple de PDFs (máx 10) con validación y estado local.
-- `src/components/SlidesBoard.tsx`, `src/components/SlideCard.tsx`: UI de slides + drag & drop + edición/borrado.
-- `src/components/ui/*`: primitivos shadcn (button, badge, card, etc.).
+The official app surface is:
 
-## Slice PDFs (UI)
-- Selecciona hasta 10 PDFs (solo PDF, validación en UI).
-- Muestra nombres seleccionados y deshabilita “Procesar” si hay errores o sin archivos.
-- No hay backend: el botón “Procesar” solo refleja el estado local para pruebas de UX.
+- frontend: `src/`
+- backend: `backend/`
 
----
+The canonical application surface is now the only supported surface in the repository.
 
-Página estática para curar slides de “key terms” extraídos desde `highlights.xlsx`. Permite reordenar, editar, eliminar y agregar slides nuevas.
+## What The App Does
 
-## Estructura
-- `public/index.html`: markup y tokens de tema (shadcn + Tailwind CDN).
-- `src/styles.css`: variables de color/radio y fondo.
-- `src/main.js`: lógica de UI (preview, drag & drop, edición, alta/baja).
-- `src/data/keyTerms.js`: seed inicial de términos (columna “Término clave” de `highlights.xlsx`).
+- ingest PDFs and extract color-coded highlights
+- keep highlights searchable and grouped by source
+- inspect full source context for a selected document
+- organize highlights into clusters and spaces
+- optionally fetch related academic papers from arXiv
 
-## Cómo correr
-- Opción rápida: abrir `public/index.html` en el navegador (usa los assets ya copiados en `public/`).
-- Con servidor: `cd highlights && python3 -m http.server 8000` y abrir `http://localhost:8000/public/`.
+## Quick Start
 
-## Subir CSV/Excel
-- Botón “Subir CSV/XLSX” (ícono de Excel) permite cargar un archivo local (`.csv`, `.xlsx`, `.xls`).
-- Busca la columna que contenga “key” en el header; si no existe, toma la primera columna.
-- Reemplaza la lista de slides con los términos cargados.
+### Frontend
 
-## Actualizar “key terms”
-- Edita `src/data/keyTerms.js` con la lista deseada.
-- Si regeneras `highlights.xlsx` (vía `scripts/extraer_subrayados.py`), copia la nueva lista en ese archivo de datos.
+```bash
+yarn install
+yarn dev
+```
 
-## Colaboración
-- Mantén IDs en `index.html` (ej. `slide-list`, `preview-term`) para que `main.js` siga enlazando.
-- Evita lógica inline en HTML; añade utilidades en `src/` y referencias desde `public/index.html` con `type="module"`.
+Open `http://localhost:5173`.
+
+### Backend
+
+```bash
+./start_backend.sh
+```
+
+Open `http://127.0.0.1:8000/docs`.
+
+## Toolchain
+
+- Node 20 via `.nvmrc`
+- Python 3.11 via `.python-version`
+
+## Environment
+
+Copy `.env.example` to `.env` only if you need optional integrations or custom local settings.
+
+Base local development works without external services.
+
+Optional environment variables:
+
+- `VITE_API_BASE`
+- `ALLOWED_ORIGINS`
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_KEY`
+- `HUGGING_FACE`
+
+## Repository Guide
+
+- `src/`: official frontend application
+- `backend/`: canonical backend package
+- `app.py`: compatibility shim that re-exports `backend.main`
+- `api_models.py`: compatibility shim that re-exports `backend.schemas.api`
+- `scripts/`: utility and migration scripts
+- `docs/`: public-facing project documentation
+
+## Documentation
+
+- [License](LICENSE)
+- [Setup](docs/SETUP.md)
+- [API Overview](docs/API.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Open Source Protocol](docs/OPEN_SOURCE_PROTOCOL.md)
+- [Publishing Strategy](docs/PUBLISHING.md)
+- [History Audit](docs/HISTORY_AUDIT.md)
+- [Public Release Checklist](docs/PUBLIC_RELEASE_CHECKLIST.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
+- [Governance](GOVERNANCE.md)
+- [Security](SECURITY.md)
+- [Roadmap](ROADMAP.md)
+
+## Next Hardening Steps
+
+- shrink compatibility shims once the public backend surface is stable
+- align frontend and backend API contracts
+- replace residual prototype assumptions with explicit runtime adapters
+- expand e2e coverage around ingestion and source-content flows
+
+## Publishing Notes
+
+Before the first public release, the repo should have:
+
+- CI checks
+- a cleaned public issue and PR workflow
+- a release checklist and first tagged version

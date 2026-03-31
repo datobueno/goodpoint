@@ -1,1 +1,1 @@
-"""Repositories package - Data access layer"""
+from backend.repositories import *  # noqa: F401,F403

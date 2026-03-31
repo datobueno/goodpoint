@@ -1,14 +1,19 @@
 {
-  "name": "key-terms-slides",
+  "name": "highlights-clean",
   "version": "1.0.0",
+  "description": "Research workflow tool for turning highlighted PDFs into a navigable knowledge workspace.",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test:backend": "bash scripts/run_backend_tests.sh",
+    "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build"
+    "build-storybook": "storybook build",
+    "smoke:backend": "PYTHONDONTWRITEBYTECODE=1 python3 -c 'import backend.main; print(\"backend-import-ok\")'"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.2.0",

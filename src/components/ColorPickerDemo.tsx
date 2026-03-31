@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import HighlightMatchesCard from "../components/HighlightMatchesCard";
+import { HighlightMatchesCard } from "../components/HighlightMatchesCard";
 
 /**
  * Demo del componente HighlightMatchesCard con color picker mejorado
@@ -25,7 +25,7 @@ const ColorPickerDemo: React.FC = () => {
   ];
 
   // Colores detectados en el documento actual (simulado)
-  const [documentColors, setDocumentColors] = useState([
+  const [documentColors] = useState([
     "término clave", // verde (el que tiene el highlight por defecto)
   ]);
 
@@ -34,16 +34,7 @@ const ColorPickerDemo: React.FC = () => {
 
   // Manejar cambio de color
   const handleColorChange = (newColor: string) => {
-    console.log("Color cambiado a:", newColor);
     setCurrentColor(newColor);
-  };
-
-  // Manejar agregar color al documento (cuando se selecciona en modo "add")
-  const handleAddColorToDocument = (colorName: string) => {
-    console.log("Agregando color al documento:", colorName);
-    if (!documentColors.includes(colorName)) {
-      setDocumentColors((prev) => [...prev, colorName]);
-    }
   };
 
   // Datos de ejemplo para el highlight
@@ -128,8 +119,8 @@ const ColorPickerDemo: React.FC = () => {
           <HighlightMatchesCard
             label="01.15"
             title="Who am AI Deconstructing Identity in..."
-            excerpt="Shinto kami veneration or reactions to early chatbots like ELIZA, linguistic dissection uncovers AI's use of "I" as a statistical artifact of training data, devoid of subjective grounding, while Austin and Searle's speech-act theory..."
-            highlightText="linguistic dissection uncovers AI's use of "I" as a statistical artifact of training data"
+            excerpt={`Shinto kami veneration or reactions to early chatbots like ELIZA, linguistic dissection uncovers AI's use of "I" as a statistical artifact of training data, devoid of subjective grounding, while Austin and Searle's speech-act theory...`}
+            highlightText={`linguistic dissection uncovers AI's use of "I" as a statistical artifact of training data`}
             matches={exampleMatches}
             matchLabel={`${exampleMatches.length} quotes matched`}
             initialExpanded={false}
@@ -164,4 +155,3 @@ const ColorPickerDemo: React.FC = () => {
 };
 
 export default ColorPickerDemo;
-

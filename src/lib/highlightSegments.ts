@@ -33,7 +33,12 @@ const shouldInsertSpace = (
   return true;
 };
 
-const normalizeWithIndexMap = (value: string, withIndexMap: boolean) => {
+function normalizeWithIndexMap(
+  value: string,
+  withIndexMap: true
+): { normalized: string; indexMap: number[] };
+function normalizeWithIndexMap(value: string, withIndexMap: false): { normalized: string };
+function normalizeWithIndexMap(value: string, withIndexMap: boolean) {
   let normalized = "";
   const indexMap: number[] = [];
   let pendingSpace = false;

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { cn } from "../lib/utils";
 import { mapColorToHex } from "../lib/colorMap";
 
@@ -65,7 +65,7 @@ export const ColorFilterItem = ({
       </span>
       <span
         className={cn(
-          "absolute left-[32px] top-0 z-20 h-[32px] overflow-hidden transition-[max-width,opacity] duration-[180ms] ease-out",
+          "absolute left-[32px] top-0 z-20 h-[32px] overflow-hidden transition-[max-width,opacity] duration-200 ease-out",
           showLabel ? "max-w-[180px] opacity-100" : "max-w-0 opacity-0 pointer-events-none"
         )}
       >

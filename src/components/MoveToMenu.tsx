@@ -3,7 +3,6 @@ import { cn } from "../lib/utils";
 import type { MoveToItemData } from "./MoveToDropdown";
 import {
   Menubar,
-  MenubarCheckboxItem,
   MenubarContent,
   MenubarItem,
   MenubarMenu,
@@ -27,9 +26,9 @@ export const MoveToMenu: React.FC<MoveToMenuProps> = ({
   selectedCount,
   totalCount,
   items,
-  isOpen,
   activeIndex = 0,
-  onOpenChange,
+  isOpen: _isOpen,
+  onOpenChange: _onOpenChange,
   onSelectItem,
   onToggleSelectAll,
   className
@@ -42,10 +41,7 @@ export const MoveToMenu: React.FC<MoveToMenuProps> = ({
     <div className={className}>
       <Menubar>
         {/* Primer menú - Move to con spaces */}
-        <MenubarMenu
-          open={isOpen}
-          onOpenChange={onOpenChange}
-        >
+        <MenubarMenu>
           <MenubarTrigger>
             Move to
           </MenubarTrigger>

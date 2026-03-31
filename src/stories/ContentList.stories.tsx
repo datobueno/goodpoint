@@ -5,7 +5,6 @@ import { HighlightCluster } from "../components/HighlightCluster";
 import { HighlightItem } from "../components/HighlightItem";
 import { HighlightMatchesCard } from "../components/HighlightMatchesCard";
 import type { HighlightCluster as HighlightClusterType, Slide } from "../types";
-import { cn } from "../lib/utils";
 
 const excerpt =
   "language models (LLMs), arguing that their perceived selfhood emerges from algorithmic mimicry, anthropomorphic projection, and socio-technical co-construction rather than genuine consciousness.";
@@ -79,7 +78,7 @@ const ShowcaseInteractive = () => {
   const [highlights, setHighlights] = useState(baseHighlights);
   
   const systemColors = ["negro", "interesante", "buscar", "purpura", "azul", "término clave", "naranja"];
-  const [documentColors, setDocumentColors] = useState(["término clave"]);
+  const [documentColors] = useState(["término clave"]);
   
   const handleColorChange = (highlightId: string, newColor: string) => {
     setHighlights(prev => 
@@ -114,7 +113,7 @@ export const Showcase: Story = {
 };
 
 const InteractiveContentList = () => {
-  const [clusters, setClusters] = useState<HighlightCluster[]>([sampleCluster]);
+  const [clusters, setClusters] = useState<HighlightClusterType[]>([sampleCluster]);
   const [highlights, setHighlights] = useState<Slide[]>(initialHighlights);
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(
     initialHighlights[0]?.id ?? null
@@ -139,7 +138,7 @@ const InteractiveContentList = () => {
 
   const handleCreateClusterWithHighlights = (highlightIds: string[]) => {
     const nextIndex = clusterIndexRef.current;
-    const nextCluster: HighlightCluster = {
+    const nextCluster: HighlightClusterType = {
       id: `cluster-${nextIndex}`,
       name: `Cluster ${nextIndex}`,
       color: "#D1D1D1"
@@ -175,7 +174,7 @@ export const DragAndDrop: Story = {
 };
 
 const MixedListInteractive = () => {
-  const [clusters, setClusters] = useState<HighlightCluster[]>([
+  const [clusters, setClusters] = useState<HighlightClusterType[]>([
     { id: "mixed-1", name: "Mixed cluster", color: "#D1D1D1" }
   ]);
   const [highlights, setHighlights] = useState<Slide[]>([
@@ -207,7 +206,7 @@ const MixedListInteractive = () => {
 
   const handleCreateClusterWithHighlights = (highlightIds: string[]) => {
     const nextIndex = clusterIndexRef.current;
-    const nextCluster: HighlightCluster = {
+    const nextCluster: HighlightClusterType = {
       id: `mixed-${nextIndex}`,
       name: `Cluster ${nextIndex}`,
       color: "#D1D1D1"
@@ -241,11 +240,14 @@ const MixedListInteractive = () => {
       onRemoveHighlight={handleRemoveHighlight}
       onCreateClusterWithHighlights={handleCreateClusterWithHighlights}
       onReorder={(newOrder) => {
+        type ReorderElementProps =
+          { highlight?: { id?: string }; cluster?: { id?: string } };
         const tokens = newOrder
-          .map((item: any) => {
+          .map((item) => {
             if (!React.isValidElement(item)) return null;
-            if (item.props?.highlight?.id) return `highlight:${item.props.highlight.id}`;
-            if (item.props?.cluster?.id) return `cluster:${item.props.cluster.id}`;
+            const props = item.props as ReorderElementProps;
+            if (props.highlight?.id) return `highlight:${props.highlight.id}`;
+            if (props.cluster?.id) return `cluster:${props.cluster.id}`;
             return null;
           })
           .filter(Boolean) as string[];
