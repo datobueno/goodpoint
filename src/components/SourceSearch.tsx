@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from "react";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { cn } from "../lib/utils";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 
 type SourceSearchProps = {
   value: string;
@@ -13,6 +15,7 @@ type SourceSearchProps = {
   onClose: () => void;
   onOpen?: () => void;
   className?: string;
+  compactWhenInactive?: boolean;
 };
 
 const formatMatchCount = (index: number, count: number) => {
@@ -32,7 +35,8 @@ export const SourceSearch: React.FC<SourceSearchProps> = ({
   onNext,
   onClose,
   onOpen,
-  className
+  className,
+  compactWhenInactive = false,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const countLabel = formatMatchCount(matchIndex, matchCount);
@@ -65,24 +69,44 @@ export const SourceSearch: React.FC<SourceSearchProps> = ({
     onNext();
   };
 
+  if (compactWhenInactive && !isActive) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        onClick={handleActivate}
+        className={cn(
+          "h-10 w-10 rounded-full border-[#d4d4d4] bg-white text-[#171717] shadow-none hover:bg-[#fafafa]",
+          className
+        )}
+        aria-label="Open search"
+      >
+        <Search className="h-5 w-5" />
+      </Button>
+    );
+  }
+
   return (
     <div
       className={cn(
-        "flex h-9 items-center gap-2 rounded-[8px] border bg-white px-3",
+        "flex h-10 items-center gap-2 rounded-full border bg-white px-3",
         isActive ? "border-[#737373]" : "border-[#e5e5e5]",
         "focus-within:border-[#737373] focus-within:shadow-[0_0_0_3px_rgba(161,161,161,0.5)]",
         className
       )}
     >
-      <button
+      <Button
         type="button"
         onClick={handleActivate}
-        className="flex h-6 w-6 items-center justify-center text-[#171717]"
+        variant="ghost"
+        size="icon"
+        className="h-6 w-6 rounded-[6px] p-0 text-[#171717] hover:bg-transparent"
         aria-label="Open search"
       >
-        <Search className="h-6 w-6" />
-      </button>
-      <input
+        <Search className="h-4 w-4" />
+      </Button>
+      <Input
         ref={inputRef}
         type="text"
         value={value}
@@ -90,7 +114,7 @@ export const SourceSearch: React.FC<SourceSearchProps> = ({
         onFocus={handleInputFocus}
         onChange={handleInputChange}
         onKeyDown={handleInputKeyDown}
-        className="h-6 flex-1 bg-transparent text-[16px] leading-[24px] text-[#171717] placeholder:text-[#737373] focus:outline-none"
+        className="h-6 flex-1 border-0 bg-transparent px-0 py-0 text-[14px] leading-[24px] text-[#171717] shadow-none placeholder:text-[#737373] focus-visible:ring-0"
         style={{ fontFamily: "Inter" }}
         aria-label="Search input"
       />
@@ -103,33 +127,39 @@ export const SourceSearch: React.FC<SourceSearchProps> = ({
             {countLabel}
           </span>
           <div className="h-4 w-px bg-neutral-200" />
-          <button
+          <Button
             type="button"
             onClick={onPrev}
             disabled={navDisabled}
-            className="flex h-6 w-6 items-center justify-center text-[#171717] disabled:opacity-40"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 rounded-[6px] p-0 text-[#171717] hover:bg-transparent disabled:opacity-40"
             aria-label="Previous match"
           >
-            <ChevronUp className="h-6 w-6" />
-          </button>
-          <button
+            <ChevronUp className="h-4 w-4" />
+          </Button>
+          <Button
             type="button"
             onClick={onNext}
             disabled={navDisabled}
-            className="flex h-6 w-6 items-center justify-center text-[#171717] disabled:opacity-40"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 rounded-[6px] p-0 text-[#171717] hover:bg-transparent disabled:opacity-40"
             aria-label="Next match"
           >
-            <ChevronDown className="h-6 w-6" />
-          </button>
+            <ChevronDown className="h-4 w-4" />
+          </Button>
           <div className="h-4 w-px bg-neutral-200" />
-          <button
+          <Button
             type="button"
             onClick={onClose}
-            className="flex h-6 w-6 items-center justify-center text-[#171717]"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 rounded-[6px] p-0 text-[#171717] hover:bg-transparent"
             aria-label="Close search"
           >
-            <X className="h-6 w-6" />
-          </button>
+            <X className="h-4 w-4" />
+          </Button>
         </div>
       )}
     </div>

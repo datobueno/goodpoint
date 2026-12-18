@@ -123,6 +123,7 @@ export const HighlightCard: React.FC<HighlightCardProps> = ({
   const title = slide.article || "Sin artículo";
   const excerpt = slide.embedding_text || slide.title;
   const highlightText = slide.title;
+  const highlightParts = slide.highlight_parts;
   const colorHex = slide.color_hex || mapColorToHex(slide.sourceTerm) || "#2ae600";
   const clusterLabel = slide.clusterName || slide.clusterId;
   const clusterColor = slide.clusterColor ? mapColorToHex(slide.clusterColor) : colorHex;
@@ -198,6 +199,7 @@ export const HighlightCard: React.FC<HighlightCardProps> = ({
         title={title}
         excerpt={excerpt}
         highlightText={highlightText}
+        highlightParts={highlightParts}
         matches={matches}
         matchLabel={
           magicStatus

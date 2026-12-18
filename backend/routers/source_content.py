@@ -1,19 +1,23 @@
 import logging
-import os
-from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
 from backend.core.errors import http_error
-from backend.repositories import workspace_state
-from backend.schemas.api import ErrorResponse, SourceListResponse
-from backend.services.highlight_store import load_highlights_from_json
+from backend.schemas.api import (
+    DocumentOutlineResponse,
+    ErrorResponse,
+    SourceListResponse,
+    SourceMetadataResponse,
+)
+from backend.services.highlight_store import load_sources_index
+from backend.services.document_outline_service import document_outline_service
 from backend.services.pdf_content import (
     download_traceability_excel,
     load_document_structure,
     load_source_content,
 )
+from backend.services.source_metadata_service import source_metadata_service
 
 
 logger = logging.getLogger(__name__)
@@ -45,34 +49,7 @@ async def download_excel():
     response_model=SourceListResponse,
 )
 async def list_sources():
-    if not os.path.isfile(workspace_state.GENERATED_JSON_PATH):
-        return {"sources": []}
-
-    highlights = load_highlights_from_json(workspace_state.GENERATED_JSON_PATH)
-    sources_map: Dict[str, Dict[str, Any]] = {}
-
-    for highlight in highlights:
-        source_name = str(highlight.get("source") or highlight.get("article") or "").strip()
-        if not source_name:
-            continue
-        pdf_hash = highlight.get("pdf_hash")
-        entry = sources_map.get(source_name)
-        if not entry:
-            entry = {
-                "pdf_hash": pdf_hash,
-                "source": source_name,
-                "highlight_count": 0,
-            }
-            sources_map[source_name] = entry
-        if not entry.get("pdf_hash") and pdf_hash:
-            entry["pdf_hash"] = pdf_hash
-        entry["highlight_count"] += 1
-
-    sources_list = sorted(
-        sources_map.values(),
-        key=lambda item: str(item.get("source") or "").lower(),
-    )
-    return {"sources": sources_list}
+    return {"sources": load_sources_index()}
 
 
 @router.get("/api/document/{pdf_hash}/full-structure")
@@ -87,6 +64,26 @@ async def get_document_structure(pdf_hash: str):
             status_code=500,
             detail=f"Failed to extract document structure: {str(exc)}",
         ) from exc
+
+
+@router.get(
+    "/api/source/{source_hash}/metadata",
+    tags=["Sources"],
+    summary="Obtener metadata canónica de un source",
+    response_model=SourceMetadataResponse,
+)
+async def get_source_metadata(source_hash: str):
+    return source_metadata_service.get_source_metadata_response(source_hash)
+
+
+@router.get(
+    "/api/source/{source_hash}/outline",
+    tags=["Sources"],
+    summary="Obtener el esquema de un source",
+    response_model=DocumentOutlineResponse,
+)
+async def get_source_outline(source_hash: str):
+    return document_outline_service.get_document_outline_response(source_hash)
 
 
 @router.get(

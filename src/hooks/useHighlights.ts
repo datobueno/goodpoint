@@ -11,10 +11,12 @@ export type HighlightItem = {
   colorHex?: string;
   article?: string;
   pdf_hash?: string;
+  zotero_item_key?: string;
+  zotero_attachment_key?: string;
   page?: number;
   lineStart?: number | null;
   lineEnd?: number | null;
-  positionConfidence?: "linea_unica" | "multilinea" | "sin_linea" | "exacta" | "aprox";
+  positionConfidence?: "linea_unica" | "multilinea" | "sin_linea" | "exacta" | "aprox" | "annotation";
   embedding_text?: string;
   isParagraphStart?: boolean;
   paragraph?: number;
@@ -33,6 +35,8 @@ type ApiHighlight = {
   source?: string;
   article?: string;
   pdf_hash?: string;
+  zotero_item_key?: string;
+  zotero_attachment_key?: string;
   page?: number | null;
   line_start?: number | null;
   line_end?: number | null;
@@ -56,7 +60,7 @@ type ApiHighlight = {
   clusterColor?: string;
 };
 
-const normalizeHighlight = (item: ApiHighlight): HighlightItem => {
+export const normalizeHighlight = (item: ApiHighlight): HighlightItem => {
   const text = (item.highlighted_text ?? item.text ?? "").toString();
   const color = (item.color ?? "").toString();
   const colorHex = (item.color_hex ?? item.colorHex ?? "").toString();
@@ -77,6 +81,8 @@ const normalizeHighlight = (item: ApiHighlight): HighlightItem => {
     colorHex: colorHex || undefined,
     article: article || undefined,
     pdf_hash: item.pdf_hash,
+    zotero_item_key: item.zotero_item_key,
+    zotero_attachment_key: item.zotero_attachment_key,
     page,
     lineStart,
     lineEnd,

@@ -1,0 +1,369 @@
+{
+  "info": {
+    "name": "Highlights API Collection",
+    "description": "Collection for testing the Highlights API endpoints",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "highlights-api-collection"
+  },
+  "variables": [],
+  "item": [
+    {
+      "name": "Get All Highlights",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/highlights",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "highlights"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Search Highlights",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/highlights/search?q=sofa&sources={{source}}&colors={{color}}",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "highlights",
+            "search"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "sofa"
+            },
+            {
+              "key": "sources",
+              "value": "{{source}}"
+            },
+            {
+              "key": "colors",
+              "value": "{{color}}"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Get Search Scopes",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/search/scopes?types=folder&limit=30",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "search",
+            "scopes"
+          ],
+          "query": [
+            {
+              "key": "types",
+              "value": "folder"
+            },
+            {
+              "key": "limit",
+              "value": "30"
+            }
+          ]
+        },
+        "description": "Retrieve available search scopes (collections/folders) that can be used for semantic search.\n\nQuery Parameters:\n- q (string, optional): Filter scopes by name/label\n- types (string, optional): Comma-separated list of types to include ('folder', 'file')\n- limit (integer, optional): Maximum number of scopes to return (1-200, default: 50)\n\nResponse Fields:\n- scopes (array): List of available scopes\n  - key (string): Unique identifier for the scope\n  - label (string): Human-readable name of the scope\n  - type (string): Type of scope ('folder' or 'file')\n  - highlight_count (integer, optional): Number of highlights in this scope\n  - item_count (integer, optional): Number of items in this scope\n  - pdf_hash (string, optional): Associated PDF hash (for file-type scopes)\n- total (integer): Total number of scopes returned"
+      }
+    },
+    {
+      "name": "Get Source List",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/source/list",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "source",
+            "list"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Get Zotero Tree (for folder scopes)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/zotero/tree",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "zotero",
+            "tree"
+          ]
+        },
+        "description": "Retrieve the hierarchical tree structure of Zotero collections and items.\n\nThis endpoint returns a tree structure where you can identify collection keys to use as scopes for semantic search.\n\nResponse Fields:\n- status (string): Current status of Zotero integration ('connected', 'disconnected', etc.)\n- last_synced_at (string, optional): Timestamp of last successful sync\n- nodes (array): Hierarchical tree nodes\n  - key (string): Unique identifier for the node (this is what you use as scope_key)\n  - name (string): Name of the collection or title of the item\n  - type (string): Type of node ('collection' or 'item')\n  - highlight_count (integer): Number of highlights associated with this node\n  - item_count (integer, collection only): Number of items in the collection\n  - processed_item_count (integer, collection only): Number of items with processed attachments\n  - children (array, collection only): Sub-items within the collection\n  - pdf_hash (string, item only): Hash of the attached PDF if available\n  - attachment_key (string, item only): Key of the PDF attachment\n  - has_pdf_attachment (boolean, item only): Whether the item has a PDF attachment\n  - processing_status (string, item only): Status of PDF processing\n\nUse the 'key' from nodes where 'type': 'collection' as scope_keys in semantic search."
+      }
+    },
+    {
+      "name": "Get All Sources",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/source/list",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "source",
+            "list"
+          ]
+        },
+        "description": "Retrieve the list of all processed sources (PDFs) in the system.\n\nThis endpoint returns information about all PDFs that have been processed and their associated metadata.\n\nResponse Fields:\n- sources (array): List of processed sources\n  - pdf_hash (string, optional): MD5 hash of the PDF file\n  - source (string): Name/filename of the source PDF\n  - highlight_count (integer): Number of highlights extracted from this source\n  - title (string, optional): Bibliographic title if available\n  - year (integer, optional): Publication year if available\n  - metadata_status (string, optional): Status of metadata extraction ('complete', 'pending', etc.)\n\nThis endpoint is useful for understanding what documents are available for search and for getting pdf_hash values to use in other endpoints."
+      }
+    },
+    {
+      "name": "Get Clusters",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/clusters",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "clusters"
+          ]
+        },
+        "description": "Retrieve all clusters in the system.\n\nClusters are user-defined groups for organizing highlights.\n\nResponse Fields:\n- clusters (array): List of clusters\n  - id (string): Unique identifier for the cluster\n  - name (string): Name of the cluster\n  - color (string): Color assigned to the cluster\n  - created_at (string): Creation timestamp\n  - count (integer): Number of highlights assigned to this cluster\n\nClusters are different from scopes/collections used in semantic search, though they serve a similar organizational purpose."
+      }
+    },
+    {
+      "name": "Get Source Content",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/source-content?pdf_hash={{pdf_hash}}&page=1",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "source-content"
+          ],
+          "query": [
+            {
+              "key": "pdf_hash",
+              "value": "{{pdf_hash}}"
+            },
+            {
+              "key": "page",
+              "value": "1"
+            }
+          ]
+        },
+        "description": "Retrieve content of a specific source (PDF) by page.\n\nQuery Parameters:\n- pdf_hash (string, required): MD5 hash of the PDF file (get from /api/source/list)\n- page (integer, required): Page number to retrieve\n\nResponse Fields:\n- content (array): Array of content blocks on the page\n  - type (string): Type of content block ('title', 'paragraph', 'subtitle', 'list_item', etc.)\n  - text (string): The actual text content\n  - level (integer, optional): Hierarchy level for titles/subtitles\n- page_number (integer): The page number requested\n- total_pages (integer): Total number of pages in the document\n- cached (boolean): Whether the content was retrieved from cache\n\nThis endpoint is useful for retrieving the full text content of a PDF for analysis or display."
+      }
+    },
+    {
+      "name": "Get Zotero Status",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/zotero/status",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "zotero",
+            "status"
+          ]
+        },
+        "description": "Retrieve the current status of the Zotero integration.\n\nResponse Fields:\n- provider (string): Always 'zotero' for this integration\n- status (string): Current status ('disconnected', 'syncing', 'processing', 'connected', 'degraded', 'error')\n- library_id (string, optional): ID of the connected Zotero library\n- username (string, optional): Username associated with the Zotero API key\n- permission_scope (string): Permissions granted to the integration ('read')\n- last_synced_at (string, optional): Timestamp of last successful sync\n- last_error (string, optional): Details of the last error if any\n- pdfs_queued (integer): Number of items with on-demand loading in progress\n- pdfs_processed (integer): Number of PDFs already materialized locally\n- pdfs_failed (integer): Number of items with processing failures\n- highlights_extracted (integer): Total number of highlights cached from Zotero\n- processing_in_progress (boolean): Whether there are active on-demand loads\n\nUse this endpoint to check if Zotero integration is properly configured before attempting to use Zotero-related features."
+      }
+    },
+    {
+      "name": "Semantic Search",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "{{api_key}}",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"query\": \"workers losing agency\",\n  \"top_k\": 10,\n  \"scope_keys\": [\"76JGD9KE\"],\n  \"source_ids\": [\n    \"string\",\n    \"string\"\n  ],\n  \"include_full_chunk\": false,\n  \"excerpt_mode\": \"query_aware\",\n  \"excerpt_max_chars\": 500,\n  \"excerpt_count\": 2,\n  \"debug_signals\": false\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/semantic-search/search",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "semantic-search",
+            "search"
+          ]
+        },
+        "description": "Advanced semantic search endpoint that finds semantically similar content across documents.\n\nRequest Body Parameters:\n- query (string, required): The search query in natural language. This is the main search term or phrase you want to find semantically similar content for.\n- top_k (integer, optional): Maximum number of results to return (1-50, default: 10). Controls how many results are returned in the response.\n- scope_keys (array[string], optional): Specific collections/folders to search within. If not provided, searches across all available collections. Use collection keys from the /api/zotero/tree endpoint.\n- source_ids (array[string], optional): Specific documents to limit search to. Alternative way to scope the search to specific documents.\n- include_full_chunk (boolean, optional): Include full text chunk in results (default: false). When true, returns the complete text chunk along with excerpts.\n- excerpt_mode (string, optional): Excerpt extraction mode (default: \"query_aware\"). Determines how excerpts are extracted from the content.\n- excerpt_max_chars (integer, optional): Max length of each excerpt (120-1200, default: 500). Controls the length of each excerpt returned.\n- excerpt_count (integer, optional): Number of excerpts per result (1-3, default: 2). How many excerpts to include for each result.\n- debug_signals (boolean, optional): Include internal scoring signals for debugging (default: false). When true, provides additional debugging information in the response.\n\nResponse Fields:\n- results (array): Top-k semantic search results\n  - result_id (string): Unique identifier for the result\n  - score (number): Final similarity score\n  - excerpts (array): Excerpts from the content\n    - excerpt_text (string): The excerpt text\n    - excerpt_score (number): Score for this excerpt\n    - start_char (number): Starting character position\n    - end_char (number): Ending character position\n    - parent_chunk_id (string): ID of the parent chunk\n  - chunk_text (string, optional): Full chunk text if include_full_chunk was true\n  - source_title (string): Title of the source document\n  - location (object): Location information\n    - page (number, optional): Page number if available\n    - section (string, optional): Section title if available\n  - metadata (object): Additional metadata\n  - debug (object, optional): Debug information if requested\n  - confidence_warning (string, optional): Confidence warning if applicable\n- total (integer): Total number of results returned\n- index_version (string): Active index version used\n- corpus_version (string): Corpus version used\n- query_time_ms (integer): Total search latency in milliseconds\n\nRequires at least one scope_key if no source_ids are provided."
+      }
+    },
+    {
+      "name": "Get Semantic Search Status",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{api_key}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/semantic-search/index/status",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "semantic-search",
+            "index",
+            "status"
+          ]
+        },
+        "description": "Retrieve the current status of the semantic search index.\n\nThis endpoint provides information about the readiness of semantic search functionality.\n\nResponse Fields:\n- ready (boolean): Whether semantic search is ready to use\n- active_index_version (string, optional): Version of the currently active index\n- corpus_version (string, optional): Version of the corpus used\n- chunking_version (string, optional): Version of the chunking algorithm\n- windowing_version (string, optional): Version of the windowing algorithm\n- embedding_model_version (string, optional): Version of the embedding model\n- chunk_count (integer): Total number of chunks in the index\n- window_count (integer): Total number of windows in the index\n- source_count (integer): Total number of sources in the index\n- pending_sources (integer): Number of sources awaiting indexing\n- last_build_at (string, optional): Timestamp of last index build\n- compute_device (string, optional): Device used for computation ('cpu', 'cuda', etc.)\n- ingest_job (object, optional): Information about any active ingestion job\n- folders (array): Status of individual folder indexes\n  - scope_key (string): Key of the folder/collection\n  - label (string): Human-readable label of the folder\n  - status (string): Status of this folder ('idle', 'queued', 'running', 'ready', 'failed')\n  - ready (boolean): Whether this folder is ready for search\n  - chunk_count (integer): Number of chunks for this folder\n  - window_count (integer): Number of windows for this folder\n  - source_count (integer): Number of sources in this folder\n  - index_version (string, optional): Index version for this folder\n  - corpus_version (string, optional): Corpus version for this folder\n  - last_build_at (string, optional): Last build time for this folder\n  - error (object, optional): Error details if status is 'failed'\n\nThis endpoint is essential to determine if semantic search is ready and which folders are prepared for searching."
+      }
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          ""
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          ""
+        ]
+      }
+    }
+  ],
+  "variable": []
+}

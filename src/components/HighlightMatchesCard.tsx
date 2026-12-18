@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "../lib/utils";
 import { DocumentColorsFilter } from "./DocumentColorsFilter";
 import { mapColorToHex } from "../lib/colorMap";
+import { buildHighlightSegments } from "../lib/highlightSegments";
 
 type QuoteMatch = {
   id: string;
@@ -134,105 +135,12 @@ const buildHighlightStyle = (color: string): React.CSSProperties => ({
   boxDecorationBreak: "clone",
   WebkitBoxDecorationBreak: "clone"
 });
-// Función para dividir texto con highlights múltiples
-const splitHighlight = (
-  excerpt: string,
-  highlightText?: string,
-  highlightRange?: [number, number]
-): [string, string, string] => {
-  if (!highlightText && !highlightRange) {
-    return [excerpt, "", ""];
-  }
-
-  if (highlightRange) {
-    const [start, end] = highlightRange;
-    return [
-      excerpt.slice(0, start),
-      excerpt.slice(start, end),
-      excerpt.slice(end)
-    ];
-  }
-
-  if (highlightText) {
-    const hasEllipsis = highlightText.includes("[...]");
-    
-    if (hasEllipsis) {
-      const parts = highlightText.split("[...]").map(p => p.trim()).filter(Boolean);
-      const segments: Array<{type: 'text' | 'highlight', content: string}> = [];
-      let currentPos = 0;
-      
-      // Normalizar para búsqueda case-insensitive
-      const excerptLower = excerpt.toLowerCase();
-      
-      parts.forEach((part, idx) => {
-        const partLower = part.toLowerCase();
-        const startIdx = excerptLower.indexOf(partLower, currentPos);
-        if (startIdx === -1) return;
-        
-        if (startIdx > currentPos) {
-          segments.push({
-            type: 'text',
-            content: excerpt.slice(currentPos, startIdx)
-          });
-        }
-        
-        segments.push({
-          type: 'highlight',
-          content: excerpt.slice(startIdx, startIdx + part.length) // Usar texto original, no normalizado
-        });
-        
-        currentPos = startIdx + part.length;
-        
-        if (idx < parts.length - 1) {
-          const nextPart = parts[idx + 1];
-          const nextPartLower = nextPart.toLowerCase();
-          const nextIdx = excerptLower.indexOf(nextPartLower, currentPos);
-          if (nextIdx > currentPos) {
-            segments.push({
-              type: 'text',
-              content: excerpt.slice(currentPos, nextIdx)
-            });
-            currentPos = nextIdx;
-          }
-        }
-      });
-      
-      if (currentPos < excerpt.length) {
-        segments.push({
-          type: 'text',
-          content: excerpt.slice(currentPos)
-        });
-      }
-      
-      return ["", "", ""]; // Se maneja con segments
-    }
-    
-    // Normalizar ambos textos para comparación (Unicode NFKC)
-    const normalizeText = (text: string) => text.normalize('NFKC').toLowerCase().trim();
-    const excerptNorm = normalizeText(excerpt);
-    const highlightNorm = normalizeText(highlightText);
-    
-    const idx = excerptNorm.indexOf(highlightNorm);
-    
-    if (idx !== -1) {
-      // Usar el índice encontrado en el texto normalizado para extraer del original
-      return [
-        excerpt.slice(0, idx),
-        excerpt.slice(idx, idx + highlightText.length),
-        excerpt.slice(idx + highlightText.length)
-      ];
-    }
-  }
-  
-  return [excerpt, "", ""];
-};
 export const HighlightMatchesCard: React.FC<HighlightMatchesCardProps> = ({
   className,
   label = "02.6",
   title = "Who am AI Deconstructing Identity in...",
   excerpt = "... language models (LLMs), arguing that their perceived selfhood emerges from algorithmic mimicry, anthropomorphic projection, and socio-technical co-construction rather than genuine consciousness.",
   highlightText = "algorithmic mimicry",
-  highlightRange,
   matches = DEFAULT_MATCHES,
   initialExpanded = false,
   muted = false,
@@ -262,9 +170,13 @@ export const HighlightMatchesCard: React.FC<HighlightMatchesCardProps> = ({
   const componentRef = useRef<HTMLElement>(null);
   const isTitleExpanded = isTitleHovered;
 
-  const [before, highlight, after] = useMemo(
-    () => splitHighlight(excerpt, highlightText, highlightRange),
-    [excerpt, highlightRange, highlightText]
+  const segments = useMemo(
+    () => buildHighlightSegments(excerpt, highlightText, highlightParts),
+    [excerpt, highlightParts, highlightText]
+  );
+  const firstHighlightSegmentIndex = useMemo(
+    () => segments.findIndex((segment) => segment.type === "highlight"),
+    [segments]
   );
 
   // Si la card deja de estar activa desde fuera, colapsar el contenido
@@ -273,60 +185,6 @@ export const HighlightMatchesCard: React.FC<HighlightMatchesCardProps> = ({
       setIsExpanded(false);
     }
   }, [isActive, isExpanded]);
-  // Detectar highlights múltiples
-  const multipleHighlights = useMemo(() => {
-    const parts =
-      (highlightParts && highlightParts.length > 1 && highlightParts) ||
-      (highlightText && highlightText.includes("[...]")
-        ? highlightText.split("[...]").map((p) => p.trim()).filter(Boolean)
-        : null);
-    if (!parts || parts.length < 2) return null;
-
-    const segments: Array<{type: 'text' | 'highlight', content: string}> = [];
-    let currentPos = 0;
-    const lowerExcerpt = excerpt.toLowerCase();
-    
-    parts.forEach((part, idx) => {
-      const searchPart = part.toLowerCase();
-      const startIdx = lowerExcerpt.indexOf(searchPart, currentPos);
-      if (startIdx === -1) return;
-      
-      if (startIdx > currentPos) {
-        segments.push({
-          type: 'text',
-          content: excerpt.slice(currentPos, startIdx)
-        });
-      }
-      
-      segments.push({
-        type: 'highlight',
-        content: excerpt.slice(startIdx, startIdx + part.length)
-      });
-      
-      currentPos = startIdx + part.length;
-      
-      if (idx < parts.length - 1) {
-        const nextPart = parts[idx + 1];
-        const nextIdx = lowerExcerpt.indexOf(nextPart.toLowerCase(), currentPos);
-        if (nextIdx > currentPos) {
-          segments.push({
-            type: 'text',
-            content: excerpt.slice(currentPos, nextIdx)
-          });
-          currentPos = nextIdx;
-        }
-      }
-    });
-    
-    if (currentPos < excerpt.length) {
-      segments.push({
-        type: 'text',
-        content: excerpt.slice(currentPos)
-      });
-    }
-    
-    return segments;
-  }, [excerpt, highlightText]);
   const filteredMatches = useMemo(() => {
     if (!matches.length) return matches;
     const normalizedHighlight = highlightText ? normalizeMatchText(highlightText) : "";
@@ -503,77 +361,24 @@ export const HighlightMatchesCard: React.FC<HighlightMatchesCardProps> = ({
                 isParagraphStart && "indent-8"
               )}
             >
-              {multipleHighlights ? (
-                <>
-                  {multipleHighlights.map((segment, idx) => {
-                    if (segment.type === "highlight") {
-                      return (
-                        <span
-                          key={`hl-${idx}`}
-                          className="relative inline px-0.5 text-black cursor-pointer transition-all duration-200 outline-none focus:outline-none"
-                          style={buildHighlightStyle(highlightColor)}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (onHighlightColorChange && idx === 0) {
-                              setShowColorPicker(!showColorPicker);
-                            }
-                          }}
-                        >
-                          {segment.content}
-                          {idx === 0 && showColorPicker && onHighlightColorChange && (
-                            <ColorPickerPalette
-                              documentColors={documentColors}
-                              systemColors={systemColors}
-                              selectedHex={highlightColor}
-                              onSelectHex={(hex) => {
-                                onHighlightColorChange(hex);
-                                setShowColorPicker(false);
-                              }}
-                              onClose={() => {
-                                setShowColorPicker(false);
-                              }}
-                            />
-                          )}
-                        </span>
-                      );
-                    }
-                    const dimClass = isExpanded || isActive || isHovered ? "opacity-25" : "group-hover:opacity-25";
-                    return (
-                      <span
-                        key={`txt-${idx}`}
-                        className={cn("text-[#919191] transition-opacity duration-200 ease-in-out", dimClass)}
-                      >
-                        {segment.content}
-                      </span>
-                    );
-                  })}
-                </>
-              ) : (
-                <>
-                  {before && (
+              {segments.map((segment, idx) => {
+                if (segment.type === "highlight") {
+                  const isPrimaryHighlight = idx === firstHighlightSegmentIndex;
+                  return (
                     <span
-                      className={cn(
-                        "text-[#919191] transition-opacity duration-200 ease-in-out",
-                        isExpanded || isActive || isHovered ? "opacity-25" : "group-hover:opacity-25"
-                      )}
-                    >
-                      {before}
-                    </span>
-                  )}
-                  {highlight && (
-                    <span
-                      ref={colorPickerRef}
+                      key={`hl-${idx}`}
+                      ref={isPrimaryHighlight ? colorPickerRef : undefined}
                       className="relative inline px-0.5 text-black cursor-pointer transition-all duration-200 outline-none focus:outline-none"
                       style={buildHighlightStyle(highlightColor)}
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (onHighlightColorChange) {
+                        if (onHighlightColorChange && isPrimaryHighlight) {
                           setShowColorPicker(!showColorPicker);
                         }
                       }}
                     >
-                      {highlight}
-                      {showColorPicker && onHighlightColorChange && (
+                      {segment.content}
+                      {isPrimaryHighlight && showColorPicker && onHighlightColorChange && (
                         <ColorPickerPalette
                           documentColors={documentColors}
                           systemColors={systemColors}
@@ -588,19 +393,21 @@ export const HighlightMatchesCard: React.FC<HighlightMatchesCardProps> = ({
                         />
                       )}
                     </span>
-                  )}
-                  {after && (
-                    <span
-                      className={cn(
-                        "text-[#919191] transition-opacity duration-200 ease-in-out",
-                        isExpanded || isActive || isHovered ? "opacity-25" : "group-hover:opacity-25"
-                      )}
-                    >
-                      {after}
-                    </span>
-                  )}
-                </>
-              )}
+                  );
+                }
+
+                return (
+                  <span
+                    key={`txt-${idx}`}
+                    className={cn(
+                      "text-[#919191] transition-opacity duration-200 ease-in-out",
+                      isExpanded || isActive || isHovered ? "opacity-25" : "group-hover:opacity-25"
+                    )}
+                  >
+                    {segment.content}
+                  </span>
+                );
+              })}
             </p>
           </div>
         </button>

@@ -31,6 +31,9 @@ from backend.services.highlight_store import (
     load_highlights_by_colors,
     load_highlights_from_json,
 )
+from backend.services.pdf_processor import pdf_processor_service
+from backend.services.semantic_index_service import semantic_index_service
+from backend.services.semantic_source_summary_service import semantic_source_summary_service
 from scripts.extraer_subrayados import get_pdf_hash
 
 
@@ -256,160 +259,19 @@ async def analyze_colors(files: List[UploadFile] = File(...)):
     },
 )
 async def process_pdfs(background_tasks: BackgroundTasks, files: List[UploadFile] = File(...)):
-    if not files:
-        raise http_error(400, "INVALID_FILE", "No se enviaron archivos.")
-    if len(files) > MAX_FILES:
-        raise http_error(400, "LIMIT_EXCEEDED", f"Maximo {MAX_FILES} PDFs permitidos.")
-
-    for upload in files:
-        if not (upload.filename and upload.filename.lower().endswith(".pdf")):
-            raise http_error(400, "INVALID_FILE", "Solo se permiten archivos PDF.")
-
-    all_terms: List[str] = []
-    highlights: List[Dict[str, Any]] = []
-    colors: List[str] = []
-    highlights_count = 0
-    upload_dates = build_upload_date_map(files)
-    pdf_hashes: List[Dict[str, str]] = []
-    filename_to_hash: Dict[str, str] = {}
-
     try:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            for index, upload in enumerate(files):
-                file_name = upload.filename or f"file_{index}.pdf"
-                content = await upload.read()
-                if len(content) > MAX_SIZE_BYTES:
-                    raise http_error(413, "LIMIT_EXCEEDED", f"Archivo '{file_name}' excede el limite de 25 MB.")
-                with open(os.path.join(tmpdir, file_name), "wb") as output_file:
-                    output_file.write(content)
-
-            excel_path = run_extractor_over_folder(tmpdir)
-
-            json_source = os.path.join(tmpdir, "highlights.json")
-            if os.path.isfile(json_source):
-                os.makedirs(GENERATED_DIR, exist_ok=True)
-                with open(json_source, "r", encoding="utf-8") as file:
-                    raw_highlights = json.load(file)
-                if not isinstance(raw_highlights, list):
-                    raise http_error(500, "JSON_INVALID", "highlights.json no tiene formato de lista.")
-                apply_upload_dates(raw_highlights, upload_dates)
-                save_json_atomic(GENERATED_JSON_PATH, raw_highlights, ensure_ascii=False, indent=2)
-                highlights = [normalize_highlight_for_api(highlight) for highlight in load_highlights_from_json(GENERATED_JSON_PATH)]
-            else:
-                logger.warning("[process-pdfs] No se encontró highlights.json, usando Excel")
-                raw_highlights = extract_highlights_from_excel(excel_path)
-                apply_upload_dates(raw_highlights, upload_dates)
-                expanded: List[Dict[str, Any]] = []
-                for highlight in raw_highlights:
-                    expanded.extend(expand_multi_highlight(highlight))
-                highlights = [normalize_highlight_for_api(highlight) for highlight in assign_paragraphs(expanded)]
-
-            os.makedirs(TEMP_PDFS_DIR, exist_ok=True)
-            os.makedirs(GENERATED_DIR, exist_ok=True)
-
-            for index, upload in enumerate(files):
-                file_name = upload.filename or f"file_{index}.pdf"
-                source_path = os.path.join(tmpdir, file_name)
-                if not os.path.exists(source_path):
-                    logger.warning("[process-pdfs] source_path no existe: %s", source_path)
-                    continue
-
-                dest_path = os.path.join(TEMP_PDFS_DIR, file_name)
-                shutil.copy(source_path, dest_path)
-                pdf_hash = get_pdf_hash(dest_path)
-
-                content_cache_path = os.path.join(GENERATED_DIR, f"{pdf_hash}_content.json")
-                if not os.path.exists(content_cache_path):
-                    with open(content_cache_path, "w", encoding="utf-8") as file:
-                        json.dump(extract_pdf_full_content(dest_path), file, ensure_ascii=False, indent=2)
-
-                pdf_hashes.append({"filename": file_name, "hash": pdf_hash})
-                filename_to_hash[file_name] = pdf_hash
-
-            for highlight in highlights:
-                source = highlight.get("source", "")
-                for filename, hash_value in filename_to_hash.items():
-                    if source.startswith(filename) or filename in source:
-                        highlight["pdf_hash"] = hash_value
-                        break
-
-            if filename_to_hash and os.path.isfile(GENERATED_JSON_PATH):
-                try:
-                    with open(GENERATED_JSON_PATH, "r", encoding="utf-8") as file:
-                        stored_highlights = json.load(file)
-                    if isinstance(stored_highlights, list):
-                        for item in stored_highlights:
-                            if item.get("pdf_hash"):
-                                continue
-                            source = (item.get("source") or item.get("article") or "").strip()
-                            if not source:
-                                continue
-                            for filename, hash_value in filename_to_hash.items():
-                                if source.startswith(filename) or filename in source:
-                                    item["pdf_hash"] = hash_value
-                                    break
-                        save_json_atomic(GENERATED_JSON_PATH, stored_highlights, ensure_ascii=False, indent=2)
-                except Exception as exc:
-                    logger.warning("[process-pdfs] No se pudo actualizar pdf_hash en highlights.json: %s", exc)
-
-            all_terms.extend([highlight.get("highlighted_text") or highlight.get("text") or "" for highlight in highlights])
-            colors, _ = extract_unique_colors_from_excel(excel_path)
-            persist_generated_excel(excel_path)
-            highlights_count = len(highlights)
-
+        result = await pdf_processor_service.process_uploads(files)
         logger.info(
-            "[process-pdfs] pdfs=%s highlights=%s colors_unicos=%s terms=%s",
-            len(files),
-            highlights_count,
-            len(colors),
-            len(dedupe_preserve_order(all_terms)),
+            "[process-pdfs] pdfs=%s highlights=%s colors_unicos=%s",
+            result.get("pdfs_processed", 0),
+            result.get("highlights_extracted", 0),
+            result.get("unique_colors", 0),
         )
         runtime.HAS_PROCESSED_PDFS = True
         background_tasks.add_task(generate_embeddings_cache)
-
-        try:
-            for pdf_info in pdf_hashes:
-                insert_source(hash=pdf_info["hash"], filename=pdf_info["filename"])
-
-            highlights_for_db = [
-                {
-                    "id": highlight.get("id"),
-                    "highlighted_text": highlight.get("highlighted_text") or highlight.get("text", ""),
-                    "embedded_text": highlight.get("embedded_text") or highlight.get("embedding_text"),
-                    "color_label": highlight.get("color", ""),
-                    "color_hex": highlight.get("color_hex"),
-                    "source_hash": highlight.get("pdf_hash"),
-                    "page": highlight.get("page"),
-                    "line_start": highlight.get("line_start") or highlight.get("lineStart"),
-                    "line_end": highlight.get("line_end") or highlight.get("lineEnd"),
-                    "position_confidence": highlight.get("position_confidence") or highlight.get("positionConfidence"),
-                    "is_paragraph_start": highlight.get("is_paragraph_start") or highlight.get("isParagraphStart", False),
-                    "cluster_id": highlight.get("cluster_id") or highlight.get("clusterId"),
-                    "paragraph": highlight.get("paragraph"),
-                    "highlight_parts": highlight.get("highlight_parts"),
-                }
-                for highlight in highlights
-            ]
-            if highlights_for_db:
-                insert_highlights(highlights_for_db)
-        except Exception as exc:
-            logger.warning("[process-pdfs] Error guardando en Supabase: %s", exc)
-
-        excel_public_path = "/generated/resumen_highlights.xlsx" if os.path.isfile(GENERATED_EXCEL_PATH) else None
-        json_public_path = "/generated/highlights.json" if os.path.isfile(GENERATED_JSON_PATH) else None
-        first_pdf_hash = pdf_hashes[0]["hash"] if pdf_hashes else None
-
-        return {
-            "message": "PDFs procesados exitosamente" if highlights else "No se encontraron highlights en los PDFs.",
-            "pdfs_processed": len(files),
-            "highlights_extracted": highlights_count,
-            "unique_colors": len(colors),
-            "colors": colors,
-            "excel_path": excel_public_path,
-            "json_path": json_public_path,
-            "pdf_hash": first_pdf_hash,
-            "pdf_hashes": pdf_hashes,
-        }
+        semantic_index_service.enqueue_ingest_job()
+        semantic_source_summary_service.enqueue_ingest_job()
+        return result
     except asyncio.CancelledError as exc:
         raise http_error(499, "REQUEST_CANCELLED", "Procesamiento cancelado por el cliente.") from exc
     except TimeoutError as exc:

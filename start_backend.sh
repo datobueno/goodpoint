@@ -37,4 +37,32 @@ if [ ! -x "$VENV_DIR/bin/uvicorn" ] || [ "$current_requirements_hash" != "$insta
 fi
 
 cd "$ROOT_DIR"
-exec uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+
+# --- Embedding server (separate process, never reloads) ---
+EMBEDDING_SERVER_LOG="$ROOT_DIR/embedding_server.log"
+echo "Starting embedding server (logs → $EMBEDDING_SERVER_LOG)"
+python backend/embedding_server.py > "$EMBEDDING_SERVER_LOG" 2>&1 &
+EMBEDDING_SERVER_PID=$!
+
+cleanup() {
+  echo "Stopping embedding server (PID $EMBEDDING_SERVER_PID)…"
+  kill "$EMBEDDING_SERVER_PID" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+# Wait up to 90s for embedding server to be ready (first run downloads model)
+echo "Waiting for embedding server to be ready…"
+for i in $(seq 1 90); do
+  if curl -sf http://127.0.0.1:8001/health > /dev/null 2>&1; then
+    echo "Embedding server ready (${i}s)"
+    break
+  fi
+  if ! kill -0 "$EMBEDDING_SERVER_PID" 2>/dev/null; then
+    echo "Embedding server exited unexpectedly. Check $EMBEDDING_SERVER_LOG" >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+# --- Main app (with --reload for development) ---
+uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000

@@ -1,6 +1,21 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  closestCenter,
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
 import { toast } from "sonner";
-import { CreateHighlightPayload, HighlightCluster, Slide } from "../types";
+import {
+  PanelRightClose,
+  PanelRightOpen,
+  Plus,
+  SquareSplitHorizontal,
+  X,
+} from "lucide-react";
+import { CreateHighlightPayload, HighlightCluster, Slide, SourceListItem } from "../types";
 import { cn } from "../lib/utils";
 import {
   buildNormalizedIndexMap,
@@ -8,21 +23,89 @@ import {
   normalizeForMatch
 } from "../lib/highlightSegments";
 import { PdfSelectionStrip } from "../components/PdfSelectionStrip";
-import { ColorPickerFilter } from "../components/ColorPickerFilter";
 import { ContentList } from "../components/ContentList";
 import type { MoveToItemData } from "../components/MoveToDropdown";
-import { SourceContentToolbar } from "../components/SourceContentToolbar";
-import { SourceTextPanel } from "../components/SourceTextPanel";
 import { SourceSearch } from "../components/SourceSearch";
 import { ActionBar } from "../components/ActionBar";
+import { SourceAnnotationsSidebar } from "../components/SourceAnnotationsSidebar";
+import { SourceHighlightList } from "../components/SourceHighlightList";
+import { SourceTextPanel } from "../components/SourceTextPanel";
 import { FindRelatedArticlesButton } from "../components/FindRelatedArticlesButton";
 import { ArxivResultsPanel } from "../components/ArxivResultsPanel";
-import { fetchSourceFullContent, ArxivResponse } from "../lib/api";
+import {
+  SplitReaderDragOverlay,
+  SplitReaderPane,
+  SplitReaderTab,
+  useSplitReaderLayout,
+} from "../components/reader";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "../components/ui/resizable";
+import { GlobalSearchPanel } from "../components/GlobalSearchPanel";
+import {
+  type SearchScopeData,
+  type SearchScopeOption,
+} from "../components/HighlightsSearchPanel";
+import {
+  ArxivResponse,
+  fetchDocumentOutline,
+  fetchFolderOutline,
+  fetchSourceFullContent,
+  getCachedDocumentOutline,
+  getCachedFolderOutline,
+  type SemanticSearchResult,
+} from "../lib/api";
+import type { DocumentOutlineResponse } from "../lib/api";
+
+const extractSourceText = (data: any) =>
+  data.content?.pages
+    ?.map((page: any) => page.blocks?.map((block: any) => block.text).join("\n\n") || "")
+    .join("\n\n\n") || "";
+
+const buildSplitSearchMeta = (
+  splitPanes: Array<{ id: string }>,
+  splitSearchMatchCounts: Record<string, number>,
+  selectedSearchPaneId: string | null,
+  searchMatchIndex: number
+) => {
+  const panesInScope =
+    selectedSearchPaneId && splitPanes.some((pane) => pane.id === selectedSearchPaneId)
+      ? splitPanes.filter((pane) => pane.id === selectedSearchPaneId)
+      : splitPanes;
+  const perPane = panesInScope.map((pane) => ({
+    paneId: pane.id,
+    count: splitSearchMatchCounts[pane.id] ?? 0,
+  }));
+  const maxCount = perPane.reduce((currentMax, pane) => Math.max(currentMax, pane.count), 0);
+  const globalOrder: Array<{ paneId: string; localIndex: number }> = [];
+
+  for (let localIndex = 0; localIndex < maxCount; localIndex += 1) {
+    perPane.forEach((pane) => {
+      if (pane.count <= localIndex) return;
+      globalOrder.push({
+        paneId: pane.paneId,
+        localIndex,
+      });
+    });
+  }
+
+  return {
+    total: globalOrder.length,
+    perPane,
+    globalOrder,
+    activeMatch: globalOrder[searchMatchIndex] ?? null,
+  };
+};
 
 type SourceContentViewProps = {
   apiBase: string;
   highlights: Slide[];
   activeHighlightId?: string | null;
+  sourcePdfHash?: string | null;
   uploadedPdfHash?: string | null;
   onClose: () => void;
   onHighlightColorChange?: (highlightId: string, colorHex: string) => void;
@@ -52,6 +135,27 @@ type SourceContentViewProps = {
   hideSourcePanel?: boolean;
   /** Navigate to a space view */
   onNavigateToSpace?: (spaceId: string) => void;
+  /** Open a source when clicking a highlight title */
+  onOpenHighlightSource?: (highlight: Slide) => void;
+  /** Optional folder scopes available for cmd+k overlay */
+  searchScopeOptions?: SearchScopeOption[];
+  /** Default selected folder scopes when cmd+k opens */
+  searchInitialScopeKeys?: string[];
+  /** Resolve folder scope data on demand */
+  onResolveSearchScope?: (scopeKey: string) => Promise<SearchScopeData>;
+  /** Backend outline scope for document/folder mode */
+  outlineScope?: { type: "document" | "folder"; key: string };
+  /** Open a source by PDF hash */
+  onOpenSourceByHash?: (sourceHash: string, outlineAnchorText?: string) => void;
+  readerTabs?: SourceListItem[];
+  activeReaderHash?: string | null;
+  availableSources?: SourceListItem[];
+  onActivateReaderTab?: (sourceHash: string) => void;
+  onCloseReaderTab?: (sourceHash: string) => void;
+  onOpenAdditionalSource?: (sourceHash: string) => void;
+  onReorderReaderTabs?: (orderedSourceHashes: string[]) => void;
+  outlineAnchorText?: string;
+  outlineAnchorToken?: number;
 };
 
 export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
@@ -59,13 +163,13 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
     apiBase,
     highlights,
     activeHighlightId,
+    sourcePdfHash: explicitSourcePdfHash,
     uploadedPdfHash,
     onClose,
     onHighlightColorChange,
     onCreateHighlight,
     onRemoveHighlight,
     selectedColor,
-    onSelectedColorChange,
     documentColors,
     systemColors,
     pdfFiles = [],
@@ -83,11 +187,29 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
     onRefreshHighlights,
     headerTitle,
     hideSourcePanel = false,
-    onNavigateToSpace
+    onNavigateToSpace,
+  onOpenHighlightSource,
+  searchScopeOptions = [],
+  searchInitialScopeKeys = [],
+    onResolveSearchScope,
+    outlineScope,
+    onOpenSourceByHash,
+    readerTabs = [],
+    activeReaderHash = null,
+    availableSources = [],
+    onActivateReaderTab,
+    onCloseReaderTab,
+    onOpenAdditionalSource,
+    onReorderReaderTabs,
+    outlineAnchorText,
+    outlineAnchorToken
   } = props;
   const [fullText, setFullText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [prefetchedTexts, setPrefetchedTexts] = useState<Record<string, string>>({});
+  const [prefetchedLoading, setPrefetchedLoading] = useState<Record<string, boolean>>({});
+  const [prefetchedErrors, setPrefetchedErrors] = useState<Record<string, string | null>>({});
   const [activeId, setActiveId] = useState<string | null>(activeHighlightId ?? null);
   const [selectedHighlightIds, setSelectedHighlightIds] = useState<string[]>([]);
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
@@ -103,16 +225,43 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
   const [isSearchActive, setIsSearchActive] = useState(false);
   const [searchMatchCount, setSearchMatchCount] = useState(0);
   const [searchMatchIndex, setSearchMatchIndex] = useState(0);
+  const [splitSearchMatchCounts, setSplitSearchMatchCounts] = useState<Record<string, number>>({});
+  const [selectedSearchPaneId, setSelectedSearchPaneId] = useState<string | null>(null);
   const [isTextFading, setIsTextFading] = useState(false);
+  const [isSearchPanelVisible, setIsSearchPanelVisible] = useState(false);
+  const [searchPanelQuery, setSearchPanelQuery] = useState("");
+  const [searchPanelSelectedSources, setSearchPanelSelectedSources] = useState<string[]>([]);
+  const [searchPanelSelectedColors, setSearchPanelSelectedColors] = useState<string[]>([]);
+  const [searchPanelSelectedScopes, setSearchPanelSelectedScopes] = useState<string[]>([]);
+  const [searchPanelSearchMode, setSearchPanelSearchMode] = useState<"highlights" | "all">("all");
+  const [isSourcePickerOpen, setIsSourcePickerOpen] = useState(false);
+  const [sourcePickerQuery, setSourcePickerQuery] = useState("");
+  const [readerMode, setReaderMode] = useState<"annotations" | "outline">("annotations");
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [outlineResponse, setOutlineResponse] = useState<DocumentOutlineResponse | null>(null);
+  const [outlineLoading, setOutlineLoading] = useState(false);
+  const [outlineError, setOutlineError] = useState<string | null>(null);
+  const outlineRequestVersionRef = useRef(0);
   const viewRootRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const textScrollRef = useRef<HTMLDivElement | null>(null);
   const pendingScrollTopRef = useRef<number | null>(null);
+  const fullTextCacheRef = useRef<Map<string, string>>(new Map());
+  const sourcePickerInputRef = useRef<HTMLInputElement | null>(null);
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    })
+  );
 
   const normalizedApiBase = useMemo(() => apiBase.replace(/\/$/, ""), [apiBase]);
-  const sourcePdfHash = useMemo(
+  const resolvedSourcePdfHash = useMemo(
     () => {
+      if (explicitSourcePdfHash) {
+        return explicitSourcePdfHash;
+      }
+
       // Priorizar el hash subido manualmente
       if (uploadedPdfHash) {
         return uploadedPdfHash;
@@ -121,12 +270,66 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
       // Fallback: buscar en highlights
       return highlights.find((item) => item.pdf_hash)?.pdf_hash;
     },
-    [highlights, uploadedPdfHash]
+    [explicitSourcePdfHash, highlights, uploadedPdfHash]
   );
   const sourceLabel = useMemo(() => {
     const source = highlights.find((item) => (item.article || "").trim())?.article || "";
-    return source.trim() || sourcePdfHash || "Sin fuente";
-  }, [highlights, sourcePdfHash]);
+    return source.trim() || resolvedSourcePdfHash || "Sin fuente";
+  }, [highlights, resolvedSourcePdfHash]);
+  const readerTabHashes = useMemo(
+    () => readerTabs.map((tab) => (tab.pdf_hash || "").trim()).filter(Boolean),
+    [readerTabs]
+  );
+  const readerTabsByHash = useMemo(() => new Set(readerTabHashes), [readerTabHashes]);
+  const {
+    addPane: addSplitPane,
+    clearPendingInsert,
+    closeTabLocally,
+    draggedTabHash,
+    focusedPaneId,
+    handleDragCancel: handleSplitDragCancel,
+    handleDragEnd: finishSplitDrag,
+    handleDragOver: handleSplitDragOver,
+    handleDragStart: handleSplitDragStart,
+    panes: splitPanes,
+    queueInsertIntoPane,
+    selectTab: selectSplitTab,
+    showSplitView: hasSplitLayout,
+  } = useSplitReaderLayout({
+    externalHashes: readerTabHashes,
+    activeHash: activeReaderHash ?? resolvedSourcePdfHash ?? null,
+  });
+  const filteredSourceOptions = useMemo(() => {
+    const normalizedQuery = sourcePickerQuery.trim().toLowerCase();
+    return availableSources.filter((source) => {
+      const pdfHash = (source.pdf_hash || "").trim();
+      if (!pdfHash || readerTabsByHash.has(pdfHash)) return false;
+      if (!normalizedQuery) return true;
+      const sourceLabel = `${source.title || ""} ${source.source}`.toLowerCase();
+      return sourceLabel.includes(normalizedQuery);
+    });
+  }, [availableSources, readerTabsByHash, sourcePickerQuery]);
+  const splitSearchMeta = useMemo(
+    () =>
+      buildSplitSearchMeta(
+        splitPanes,
+        splitSearchMatchCounts,
+        selectedSearchPaneId,
+        searchMatchIndex
+      ),
+    [searchMatchIndex, selectedSearchPaneId, splitPanes, splitSearchMatchCounts]
+  );
+  const outlineScopeKey = useMemo(
+    () => (outlineScope ? `${outlineScope.type}:${outlineScope.key}` : null),
+    [outlineScope]
+  );
+  const showSplitView = !hideSourcePanel && hasSplitLayout;
+  const cachedOutline = useMemo(() => {
+    if (!outlineScope) return null;
+    return outlineScope.type === "document"
+      ? getCachedDocumentOutline(outlineScope.key)
+      : getCachedFolderOutline(outlineScope.key);
+  }, [outlineScope]);
   const canShowPdfStrip = Boolean(onSelectFiles && onProcessPdfs);
   const handleRemovePdf = useCallback(
     (index: number) => {
@@ -136,6 +339,46 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
     },
     [onSelectFiles, pdfFiles]
   );
+
+  useEffect(() => {
+    outlineRequestVersionRef.current += 1;
+    setReaderMode("annotations");
+    setOutlineResponse(cachedOutline ?? null);
+    setOutlineError(null);
+    setOutlineLoading(false);
+  }, [cachedOutline, outlineScopeKey]);
+
+  const loadOutline = useCallback(async () => {
+    if (!outlineScope) return;
+    const requestVersion = outlineRequestVersionRef.current + 1;
+    outlineRequestVersionRef.current = requestVersion;
+    setOutlineLoading(true);
+    setOutlineError(null);
+    try {
+      const response =
+        outlineScope.type === "document"
+          ? await fetchDocumentOutline(outlineScope.key)
+          : await fetchFolderOutline(outlineScope.key);
+      if (outlineRequestVersionRef.current !== requestVersion) return;
+      setOutlineResponse(response);
+    } catch (error) {
+      if (outlineRequestVersionRef.current !== requestVersion) return;
+      const message = error instanceof Error ? error.message : "No se pudo cargar el esquema.";
+      setOutlineError(message);
+    } finally {
+      if (outlineRequestVersionRef.current === requestVersion) {
+        setOutlineLoading(false);
+      }
+    }
+  }, [outlineScope]);
+
+  useEffect(() => {
+    if (!outlineScope) return;
+    if (cachedOutline) {
+      return;
+    }
+    void loadOutline();
+  }, [cachedOutline, loadOutline, outlineScope]);
 
   const filteredHighlights = useMemo(() => {
     if (selectedColor === "all") return highlights;
@@ -218,6 +461,70 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
   }, [orderedHighlights]);
 
   const displayHighlights = listHighlights;
+  const searchPanelSourceOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const items: string[] = [];
+    displayHighlights.forEach((highlight) => {
+      const source = (highlight.article || "").trim();
+      if (!source) return;
+      const key = source.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      items.push(source);
+    });
+    return items;
+  }, [displayHighlights]);
+  const searchPanelColorOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const items: string[] = [];
+    displayHighlights.forEach((highlight) => {
+      const color = (highlight.sourceTerm || "").trim();
+      if (!color) return;
+      const key = color.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      items.push(color);
+    });
+    return items;
+  }, [displayHighlights]);
+  const searchPanelHighlights = useMemo(
+    () =>
+      displayHighlights.map((highlight) => ({
+        id: highlight.id,
+        highlighted_text: highlight.title || "",
+        embedded_text: highlight.embedding_text || highlight.title || "",
+        source: highlight.article || sourceLabel,
+        pdf_hash: highlight.pdf_hash || undefined,
+        color: highlight.sourceTerm || "",
+        color_hex: highlight.color_hex,
+        page: highlight.page ?? null,
+      })),
+    [displayHighlights, sourceLabel]
+  );
+  const searchPanelPdfHashes = useMemo(() => {
+    const seen = new Set<string>();
+    const hashes: string[] = [];
+    displayHighlights.forEach((highlight) => {
+      const pdfHash = (highlight.pdf_hash || "").trim();
+      if (!pdfHash || seen.has(pdfHash)) return;
+      seen.add(pdfHash);
+      hashes.push(pdfHash);
+    });
+    return hashes;
+  }, [displayHighlights]);
+  const searchPanelScopeDataByKey = useMemo<Record<string, SearchScopeData>>(() => {
+    if (!searchInitialScopeKeys.length) return {};
+
+    return Object.fromEntries(
+      searchInitialScopeKeys.map((scopeKey) => [
+        scopeKey,
+        {
+          highlights: searchPanelHighlights,
+          pdfHashes: searchPanelPdfHashes,
+        },
+      ])
+    );
+  }, [searchInitialScopeKeys, searchPanelHighlights, searchPanelPdfHashes]);
 
   const activeHighlight = useMemo(() => {
     if (!activeId) return null;
@@ -234,6 +541,12 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
       clusterId;
     return (clusterLabel || sourceLabel).trim();
   }, [activeHighlight, clusters, headerTitle, sourceLabel]);
+  const outlineItems = outlineResponse?.items ?? [];
+  const outlineScopeLabel = outlineResponse?.scope_label || headerLabel;
+  const outlineSourceDocumentCount =
+    outlineResponse?.source_document_count ?? (outlineScope?.type === "document" ? 1 : null);
+  const isOutlineMode = readerMode === "outline" && Boolean(outlineScope);
+  const showOutlineToggle = Boolean(outlineScope);
 
   const menuItems = useMemo<MoveToItemData[]>(() => {
     const base: MoveToItemData[] = [
@@ -340,6 +653,82 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
     setSearchMatchIndex(0);
   }, []);
 
+  const handleToggleSelectedSearchPane = useCallback(
+    (paneId: string) => {
+      const currentActiveMatch = splitSearchMeta.activeMatch;
+      const nextSelectedPaneId = selectedSearchPaneId === paneId ? null : paneId;
+      const nextMeta = buildSplitSearchMeta(
+        splitPanes,
+        splitSearchMatchCounts,
+        nextSelectedPaneId,
+        0
+      );
+
+      let nextIndex = 0;
+      if (currentActiveMatch) {
+        const mappedIndex = nextMeta.globalOrder.findIndex(
+          (match) =>
+            match.paneId === currentActiveMatch.paneId &&
+            match.localIndex === currentActiveMatch.localIndex
+        );
+        if (mappedIndex >= 0) {
+          nextIndex = mappedIndex;
+        }
+      }
+
+      setSelectedSearchPaneId(nextSelectedPaneId);
+      setSearchMatchIndex(nextIndex);
+    },
+    [selectedSearchPaneId, splitPanes, splitSearchMatchCounts, splitSearchMeta.activeMatch]
+  );
+
+  const closeSourcePicker = useCallback((options?: { preservePendingInsert?: boolean }) => {
+    if (!options?.preservePendingInsert) {
+      clearPendingInsert();
+    }
+    setIsSourcePickerOpen(false);
+    setSourcePickerQuery("");
+  }, [clearPendingInsert]);
+
+  useEffect(() => {
+    if (isSourcePickerOpen) return;
+    setSourcePickerQuery("");
+  }, [isSourcePickerOpen]);
+
+  useEffect(() => {
+    if (!showSplitView) return;
+    setSplitSearchMatchCounts((previous) => {
+      const nextEntries = Object.entries(previous).filter(([paneId]) =>
+        splitPanes.some((pane) => pane.id === paneId)
+      );
+      if (nextEntries.length === Object.keys(previous).length) {
+        return previous;
+      }
+      return Object.fromEntries(nextEntries);
+    });
+  }, [showSplitView, splitPanes]);
+
+  useEffect(() => {
+    if (!showSplitView) {
+      setSelectedSearchPaneId(null);
+      return;
+    }
+    if (!selectedSearchPaneId) return;
+    if (splitPanes.some((pane) => pane.id === selectedSearchPaneId)) return;
+    setSelectedSearchPaneId(null);
+  }, [selectedSearchPaneId, showSplitView, splitPanes]);
+
+  useEffect(() => {
+    if (!showSplitView) return;
+    setSearchMatchCount(splitSearchMeta.total);
+  }, [showSplitView, splitSearchMeta.total]);
+
+  useEffect(() => {
+    if (!isSourcePickerOpen) return;
+    sourcePickerInputRef.current?.focus();
+    sourcePickerInputRef.current?.select();
+  }, [isSourcePickerOpen]);
+
   useEffect(() => {
     setSearchMatchIndex((prev) => {
       const next = searchMatchCount <= 0 ? 0 : Math.min(prev, searchMatchCount - 1);
@@ -363,6 +752,22 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        const target = event.target as HTMLElement | null;
+        const isEditable =
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.isContentEditable);
+        if (!isEditable) {
+          event.preventDefault();
+        }
+        setSearchPanelSelectedScopes((previous) =>
+          previous.length > 0 ? previous : searchInitialScopeKeys
+        );
+        setIsSearchPanelVisible(true);
+        return;
+      }
       if (!(event.metaKey || event.ctrlKey)) return;
       if (event.key.toLowerCase() !== "f") return;
       const target = event.target as Node | null;
@@ -389,7 +794,7 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keydown", handleEnterKey);
     };
-  }, [handleNextMatch, isSearchActive, searchMatchCount]);
+  }, [handleNextMatch, isSearchActive, searchMatchCount, searchInitialScopeKeys]);
 
   const registerItemRef = useCallback((highlightId: string, node: HTMLDivElement | null) => {
     if (node) {
@@ -695,25 +1100,38 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
   }, [activeId]);
 
   useEffect(() => {
-    if (!sourcePdfHash) {
+    if (!resolvedSourcePdfHash) {
       setFullText("");
       setLoadError(null);
       return;
     }
+
+    const cachedText = fullTextCacheRef.current.get(resolvedSourcePdfHash);
+    if (cachedText !== undefined) {
+      setFullText(cachedText);
+      setLoadError(null);
+      setIsLoading(false);
+      return;
+    }
+
+    const prefetchedText = prefetchedTexts[resolvedSourcePdfHash];
+    if (prefetchedText !== undefined) {
+      setFullText(prefetchedText);
+      setLoadError(prefetchedErrors[resolvedSourcePdfHash] ?? null);
+      setIsLoading(Boolean(prefetchedLoading[resolvedSourcePdfHash]));
+      return;
+    }
+
     const controller = new AbortController();
     let isMounted = true;
     const load = async () => {
       setIsLoading(true);
       setLoadError(null);
       try {
-        const data = await fetchSourceFullContent(sourcePdfHash);
-        
-        // Extraer texto de la nueva estructura: pages[].blocks[].text
-        const text = data.content?.pages
-          ?.map((page: any) =>
-            page.blocks?.map((block: any) => block.text).join("\n\n") || ""
-          )
-          .join("\n\n\n") || "";
+        const data = await fetchSourceFullContent(resolvedSourcePdfHash, controller.signal);
+        const text = extractSourceText(data);
+
+        fullTextCacheRef.current.set(resolvedSourcePdfHash, text);
 
         if (isMounted) {
           setFullText(text);
@@ -735,18 +1153,72 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
       isMounted = false;
       controller.abort();
     };
-  }, [sourcePdfHash]);
+  }, [prefetchedErrors, prefetchedLoading, prefetchedTexts, resolvedSourcePdfHash]);
+
+  useEffect(() => {
+    const pendingHashes = readerTabs
+      .map((tab) => (tab.pdf_hash || "").trim())
+      .filter(
+        (pdfHash) =>
+          Boolean(pdfHash) &&
+          pdfHash !== resolvedSourcePdfHash &&
+          prefetchedTexts[pdfHash] === undefined &&
+          fullTextCacheRef.current.get(pdfHash) === undefined &&
+          !prefetchedLoading[pdfHash]
+      );
+
+    if (!pendingHashes.length) return;
+
+    const controllers: AbortController[] = [];
+    let isMounted = true;
+
+    pendingHashes.forEach((pdfHash) => {
+      const controller = new AbortController();
+      controllers.push(controller);
+      setPrefetchedLoading((previous) => ({ ...previous, [pdfHash]: true }));
+      setPrefetchedErrors((previous) => ({ ...previous, [pdfHash]: null }));
+
+      void fetchSourceFullContent(pdfHash, controller.signal)
+        .then((data) => {
+          const text = extractSourceText(data);
+          fullTextCacheRef.current.set(pdfHash, text);
+          if (!isMounted) return;
+          setPrefetchedTexts((previous) => ({ ...previous, [pdfHash]: text }));
+        })
+        .catch((error) => {
+          if (controller.signal.aborted || !isMounted) return;
+          const message =
+            error instanceof Error ? error.message : "No se pudo cargar el documento.";
+          setPrefetchedErrors((previous) => ({ ...previous, [pdfHash]: message }));
+        })
+        .finally(() => {
+          if (!isMounted) return;
+          setPrefetchedLoading((previous) => ({ ...previous, [pdfHash]: false }));
+        });
+    });
+
+    return () => {
+      isMounted = false;
+      controllers.forEach((controller) => controller.abort());
+    };
+  }, [prefetchedLoading, prefetchedTexts, readerTabs, resolvedSourcePdfHash]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
-      const isInteractive = !!target?.closest?.(
-        "input, textarea, button, select, a, [role='button'], [role='link']"
-      );
-      if (isInteractive || target?.isContentEditable) return;
 
       if (event.key === "Escape") {
+        if (event.defaultPrevented) return;
+        if (isSourcePickerOpen) {
+          event.preventDefault();
+          closeSourcePicker();
+          return;
+        }
+        if (isSearchPanelVisible) {
+          event.preventDefault();
+          setIsSearchPanelVisible(false);
+          return;
+        }
         event.preventDefault();
         if (isActionMenuOpen || isActionMenuActive) {
           setIsActionMenuActive(false);
@@ -756,6 +1228,12 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
         onClose();
         return;
       }
+
+      if (event.defaultPrevented) return;
+      const isInteractive = !!target?.closest?.(
+        "input, textarea, button, select, a, [role='button'], [role='link']"
+      );
+      if (isInteractive || target?.isContentEditable) return;
 
       if (isActionMenuActive) {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -812,14 +1290,50 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
     handleMenuSelect,
     isActionMenuActive,
     isActionMenuOpen,
+    isSearchPanelVisible,
+    isSourcePickerOpen,
     menuItems,
     onClose,
     selectedHighlightIds.length,
     toggleSelectedHighlight,
-    actionMenuIndex
+    actionMenuIndex,
+    closeSourcePicker,
   ]);
 
-  const toolbarActions = selectedHighlightIds.length ? (
+  const handleSearchPanelResultSelect = useCallback((highlightId: string) => {
+    setActiveId(highlightId);
+    setSearchPanelQuery("");
+    setIsSearchPanelVisible(false);
+  }, []);
+
+  const handleSearchPanelSemanticResultSelect = useCallback(
+    (result: SemanticSearchResult) => {
+      const sourceHash = typeof result.metadata?.source_hash === "string"
+        ? result.metadata.source_hash.trim()
+        : "";
+      const anchorText = result.excerpts[0]?.excerpt_text?.trim() || "";
+      if (!sourceHash) return;
+      onOpenSourceByHash?.(sourceHash, anchorText || undefined);
+      setSearchPanelQuery("");
+      setIsSearchPanelVisible(false);
+    },
+    [onOpenSourceByHash]
+  );
+
+  const handleShowAnnotations = useCallback(() => {
+    setReaderMode("annotations");
+    setIsSidebarOpen(true);
+  }, []);
+
+  const handleShowOutline = useCallback(() => {
+    setReaderMode("outline");
+    setIsSidebarOpen(true);
+    if (!outlineResponse && outlineScope) {
+      void loadOutline();
+    }
+  }, [loadOutline, outlineResponse, outlineScope]);
+
+  const sidebarSummary = selectedHighlightIds.length ? (
     <ActionBar
       selectedCount={selectedHighlightIds.length}
       totalCount={displayHighlights.length}
@@ -829,18 +1343,190 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
       onSelectItem={handleMenuSelect}
       onToggleSelectAll={toggleSelectAll}
     />
-  ) : (
-    <span
-      className="text-[12px] font-medium leading-[16px] text-black"
-      style={{ fontFamily: "IBM Plex Sans" }}
+  ) : null;
+
+  const renderSourceSidebar = () => (
+    <SourceAnnotationsSidebar
+      sourceTitle={sourceLabel}
+      summary={sidebarSummary ?? undefined}
+      mode={isOutlineMode ? "outline" : "annotations"}
+      showOutlineToggle={showOutlineToggle}
+      onModeChange={(mode) => {
+        if (mode === "outline") {
+          handleShowOutline();
+          return;
+        }
+        handleShowAnnotations();
+      }}
+      onClose={() => setIsSidebarOpen(false)}
+      className="w-full max-w-none"
     >
-      {displayHighlights.length} highlights
-    </span>
+      {isOutlineMode ? (
+        <ContentList
+          fullWidth
+          className="w-full min-w-0 max-w-none"
+          outlineMode
+          outlineItems={outlineItems}
+          outlineScopeLabel={outlineScopeLabel}
+          outlineLoading={outlineLoading}
+          outlineError={outlineError}
+          outlineApproximate={Boolean(outlineResponse?.approximate)}
+          outlineSourceDocumentCount={outlineSourceDocumentCount}
+          outlineEmptyMessage="No se pudo construir un esquema fiable con este PDF."
+          onOpenOutlineItem={(item) => {
+            const pdfHash = (item.document_pdf_hash || "").trim();
+            if (!pdfHash) return;
+            onOpenSourceByHash?.(pdfHash, item.label);
+          }}
+        />
+      ) : (
+        <SourceHighlightList
+          highlights={displayHighlights}
+          activeHighlightId={activeId}
+          selectedHighlightIds={selectedHighlightIds}
+          onSelectHighlight={setActiveId}
+          onOpenHighlightSource={onOpenHighlightSource}
+          onToggleSelectHighlight={toggleSelectedHighlight}
+          onRegisterItemRef={registerItemRef}
+          showCount={false}
+        />
+      )}
+    </SourceAnnotationsSidebar>
+  );
+
+  const handleToggleSplitView = useCallback(() => {
+    addSplitPane(
+      readerTabHashes.length ? readerTabHashes : resolvedSourcePdfHash ? [resolvedSourcePdfHash] : [],
+      activeReaderHash ?? resolvedSourcePdfHash ?? null
+    );
+    setIsSourcePickerOpen(true);
+  }, [activeReaderHash, addSplitPane, readerTabHashes, resolvedSourcePdfHash]);
+
+  const openSourcePicker = useCallback((targetPaneId?: string | null) => {
+    if (targetPaneId) {
+      queueInsertIntoPane(targetPaneId);
+    } else {
+      clearPendingInsert();
+    }
+    setIsSourcePickerOpen(true);
+  }, [
+    clearPendingInsert,
+    queueInsertIntoPane,
+  ]);
+
+  const getPaneText = useCallback(
+    (pdfHash?: string | null) => {
+      const normalizedHash = (pdfHash || "").trim();
+      if (!normalizedHash) return "";
+      if (normalizedHash === resolvedSourcePdfHash) return fullText;
+      return prefetchedTexts[normalizedHash] ?? fullTextCacheRef.current.get(normalizedHash) ?? "";
+    },
+    [fullText, prefetchedTexts, resolvedSourcePdfHash]
+  );
+
+  const getPaneError = useCallback(
+    (pdfHash?: string | null) => {
+      const normalizedHash = (pdfHash || "").trim();
+      if (!normalizedHash) return null;
+      if (normalizedHash === resolvedSourcePdfHash) return loadError;
+      return prefetchedErrors[normalizedHash] ?? null;
+    },
+    [loadError, prefetchedErrors, resolvedSourcePdfHash]
+  );
+
+  const getPaneLoading = useCallback(
+    (pdfHash?: string | null) => {
+      const normalizedHash = (pdfHash || "").trim();
+      if (!normalizedHash) return false;
+      if (normalizedHash === resolvedSourcePdfHash) return isLoading;
+      return Boolean(prefetchedLoading[normalizedHash]);
+    },
+    [isLoading, prefetchedLoading, resolvedSourcePdfHash]
+  );
+
+  const renderSplitToggleButton = (className?: string) => (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className={cn(
+        "h-10 w-10 rounded-full border border-[#d4d4d4] bg-white text-[#171717] shadow-none hover:bg-[#fafafa]",
+        className
+      )}
+      onClick={handleToggleSplitView}
+      aria-label="Add split pane"
+    >
+      <SquareSplitHorizontal className="h-5 w-5" />
+    </Button>
+  );
+
+  const getReaderTabMeta = useCallback(
+    (pdfHash: string): SourceListItem => {
+      const normalizedHash = pdfHash.trim();
+      return (
+        readerTabs.find((tab) => (tab.pdf_hash || "").trim() === normalizedHash) ??
+        availableSources.find((tab) => (tab.pdf_hash || "").trim() === normalizedHash) ?? {
+          pdf_hash: normalizedHash,
+          source: normalizedHash,
+          highlight_count: 0,
+        }
+      );
+    },
+    [availableSources, readerTabs]
+  );
+
+  const activeDraggedTabMeta = useMemo(() => {
+    if (!draggedTabHash) return null;
+    const tab = getReaderTabMeta(draggedTabHash);
+    const pdfHash = (tab.pdf_hash || "").trim();
+    const tabLabel = (tab.title || tab.source || pdfHash).trim() || pdfHash;
+    return {
+      pdfHash,
+      label: tabLabel,
+    };
+  }, [draggedTabHash, getReaderTabMeta]);
+
+  const handleSplitTabSelect = useCallback(
+    (paneId: string, pdfHash: string) => {
+      selectSplitTab(paneId, pdfHash);
+      onActivateReaderTab?.(pdfHash);
+    },
+    [onActivateReaderTab, selectSplitTab]
+  );
+
+  const handleSplitTabClose = useCallback(
+    (pdfHash: string) => {
+      const fallbackHash = closeTabLocally(pdfHash);
+      if (pdfHash && onCloseReaderTab) {
+        onCloseReaderTab(pdfHash);
+        if (activeReaderHash === pdfHash && fallbackHash && fallbackHash !== pdfHash) {
+          onActivateReaderTab?.(fallbackHash);
+        }
+        return;
+      }
+      onClose();
+    },
+    [activeReaderHash, closeTabLocally, onActivateReaderTab, onClose, onCloseReaderTab]
+  );
+
+  const handleSplitDragEnd = useCallback(
+    (event: Parameters<typeof finishSplitDrag>[0]) => {
+      const nextOrder = finishSplitDrag(event);
+      if (!nextOrder || !onReorderReaderTabs) return;
+      if (
+        nextOrder.length === readerTabHashes.length &&
+        nextOrder.every((hash, index) => hash === readerTabHashes[index])
+      ) {
+        return;
+      }
+      onReorderReaderTabs(nextOrder);
+    },
+    [finishSplitDrag, onReorderReaderTabs, readerTabHashes]
   );
 
   return (
     <div ref={viewRootRef} className="min-h-screen bg-white">
-      <div className="mx-auto w-full max-w-[1224px] px-4">
+      <div className="mx-auto w-full px-4 py-4">
         {canShowPdfStrip && (
           <div className="pt-6">
             <PdfSelectionStrip
@@ -852,118 +1538,288 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
             />
           </div>
         )}
-        <div className="mt-8 flex flex-col gap-10 lg:flex-row lg:items-start">
-          <div className="flex h-[calc(100vh-120px)] w-full max-w-[392px] flex-col pt-10 lg:w-[392px]">
-            <SourceContentToolbar
-              onClose={onClose}
-              className="relative z-[2] w-full"
-              actions={toolbarActions}
-            />
-            <div
-              className="mt-[24px] text-[21px] leading-[30px] text-black"
-              style={{ fontFamily: "\"Playfair Display\", serif" }}
-            >
-              {headerLabel}
-            </div>
-            <div className="mt-[24px] flex-1 overflow-x-hidden overflow-y-auto scrollbar-hidden">
-              <div className="flex flex-col gap-12">
-                <ContentList
-                  enableClustering
-                  enableDragReorder
-                  fullWidth
-                  className="w-full min-w-0 max-w-none"
-                  clusters={clusters}
-                  highlights={displayHighlights}
-                  searchQuery={searchQuery}
-                  activeHighlightId={activeId}
-                  selectedHighlightIds={selectedHighlightIds}
-                  onSelectHighlight={setActiveId}
-                  onToggleSelectHighlight={toggleSelectedHighlight}
-                  onAssignHighlight={handleAssignHighlights}
-                  onRemoveHighlight={handleRemoveHighlights}
-                  onCreateClusterWithHighlights={handleCreateClusterFromHighlights}
-                  onReorder={handleReorderHighlights}
-                  onRegisterHighlightRef={registerItemRef}
-                  onArxivResults={handleArxivResults}
-                  onArxivError={handleArxivError}
-                />
-              </div>
-            </div>
-          </div>
-          {!hideSourcePanel && (
-            <aside className="flex w-full justify-center border-black/10 py-2 lg:w-[80px] lg:border-x lg:px-[10px] lg:py-10">
-              <ColorPickerFilter
-                documentColors={documentColors}
-                systemColors={systemColors}
-                selectedColor={selectedColor}
-                onSelectColor={onSelectedColorChange}
-              />
-            </aside>
-          )}
-          {!hideSourcePanel && (
-            <div
-              ref={textScrollRef}
-              className={cn(
-                "h-[calc(100vh-120px)] w-full max-w-[704px] overflow-y-auto pt-10 scrollbar-hidden lg:w-[704px]",
-                isTextFading && "fade-in"
-              )}
-            >
-              <div className="sticky top-0 z-10 bg-white pb-4">
-                <SourceSearch
-                  value={searchQuery}
-                  matchIndex={searchMatchIndex}
-                  matchCount={searchMatchCount}
-                  isActive={isSearchActive}
-                  onQueryChange={handleSearchQueryChange}
-                  onPrev={handlePrevMatch}
-                  onNext={handleNextMatch}
-                  onClose={handleSearchClose}
-                  onOpen={handleSearchOpen}
-                />
-              </div>
-              {selectedHighlightIds.length > 0 && (
-                <div className="mb-4 flex items-center gap-2">
-                  <FindRelatedArticlesButton
-                    highlightTexts={selectedHighlightTexts}
-                    onResults={handleArxivResults}
-                    onError={handleArxivError}
-                    variant="outline"
-                    size="sm"
-                  />
-                  <span className="text-xs text-muted-foreground">
-                    {selectedHighlightIds.length} highlight{selectedHighlightIds.length !== 1 ? "s" : ""} selected
-                  </span>
+        <div>
+          {!hideSourcePanel ? (
+            <div className="relative min-h-[calc(100vh-32px)] bg-white">
+              {isSidebarOpen ? (
+                <div className="absolute right-0 top-0 z-20 w-[288px]">
+                  {renderSourceSidebar()}
                 </div>
-              )}
-              {showArxivPanel ? (
-                <ArxivResultsPanel
-                  results={arxivResults}
-                  isLoading={arxivLoading}
-                  error={arxivError}
-                  onClose={handleCloseArxivPanel}
-                />
-              ) : (
-                <SourceTextPanel
-                  className="w-full"
-                  fullText={fullText}
-                  highlights={displayHighlights}
-                  activeHighlightId={activeId}
-                  searchQuery={searchQuery}
-                  activeMatchIndex={searchMatchIndex}
-                  onMatchCountChange={setSearchMatchCount}
-                  documentColors={documentColors}
-                  systemColors={systemColors}
-                  onHighlightColorChange={handleHighlightColorChange}
-                  onCreateHighlight={onCreateHighlight}
-                  onRemoveHighlight={onRemoveHighlight}
-                  sourceLabel={sourceLabel}
-                  pdfHash={sourcePdfHash}
-                  isLoading={isLoading}
-                  error={loadError}
-                />
-              )}
+              ) : null}
+              <div className={cn("flex min-h-[calc(100vh-32px)] flex-col gap-8", isSidebarOpen && "pr-[304px]")}>
+                <div className="relative flex h-12 w-full items-center justify-center overflow-visible bg-white px-8">
+                  {!showSplitView ? (
+                    <GlobalSearchPanel
+                      className="z-30"
+                      apiBase={apiBase}
+                      sourceOptions={searchPanelSourceOptions}
+                      colorOptions={searchPanelColorOptions}
+                      scopeOptions={searchScopeOptions}
+                      selectedSources={searchPanelSelectedSources}
+                      selectedColors={searchPanelSelectedColors}
+                      selectedScopes={searchPanelSelectedScopes}
+                      scopeDataByKey={searchPanelScopeDataByKey}
+                      onResolveScope={onResolveSearchScope}
+                      autoFocus={isSearchPanelVisible}
+                      query={searchPanelQuery}
+                      onQueryChange={setSearchPanelQuery}
+                      onSelectedSourcesChange={setSearchPanelSelectedSources}
+                      onSelectedColorsChange={setSearchPanelSelectedColors}
+                      onSelectedScopesChange={setSearchPanelSelectedScopes}
+                      searchMode={searchPanelSearchMode}
+                      onSearchModeChange={setSearchPanelSearchMode}
+                      onSelectResult={handleSearchPanelResultSelect}
+                      onSelectSemanticResult={handleSearchPanelSemanticResultSelect}
+                      floatingPane
+                      onExpandedChange={setIsSearchPanelVisible}
+                    />
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-4 top-1/2 h-6 w-6 -translate-y-1/2 rounded-[6px] p-0 text-[#171717] hover:bg-transparent"
+                    onClick={() => setIsSidebarOpen((current) => !current)}
+                    aria-label={isSidebarOpen ? "Hide annotations sidebar" : "Show annotations sidebar"}
+                  >
+                    {isSidebarOpen ? (
+                      <PanelRightClose className="h-4 w-4" />
+                    ) : (
+                      <PanelRightOpen className="h-4 w-4" />
+                    )}
+                  </Button>
+                </div>
+                {showSplitView ? (
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragStart={handleSplitDragStart}
+                    onDragOver={handleSplitDragOver}
+                    onDragEnd={handleSplitDragEnd}
+                    onDragCancel={handleSplitDragCancel}
+                  >
+                    <ResizablePanelGroup
+                      direction="horizontal"
+                      className="min-h-0 w-full flex-1 overflow-hidden border-l border-[#e5e5e5]"
+                    >
+                      {splitPanes.flatMap((pane, index) => {
+                        const activePaneHash = pane.activeHash || pane.hashes[0] || "";
+                        const isFocusedPane = pane.id === focusedPaneId;
+                        const isSelectedPane = pane.id === selectedSearchPaneId;
+                        const paneSearchMeta = splitSearchMeta.perPane.find((item) => item.paneId === pane.id);
+                        const paneMatchCount = paneSearchMeta?.count ?? 0;
+                        const paneActiveMatchIndex =
+                          splitSearchMeta.activeMatch?.paneId === pane.id
+                            ? splitSearchMeta.activeMatch.localIndex
+                            : -1;
+                        const isActiveSearchPane = paneActiveMatchIndex >= 0;
+                        const items: React.ReactNode[] = [
+                          <ResizablePanel
+                            key={`panel:${pane.id}`}
+                            id={pane.id}
+                            order={index + 1}
+                            defaultSize={100 / splitPanes.length}
+                            minSize={12}
+                            className="min-w-0 overflow-hidden"
+                          >
+                            <SplitReaderPane
+                              pane={pane}
+                              paneCount={splitPanes.length}
+                              focused={isFocusedPane}
+                              selected={isSelectedPane}
+                              onActivatePane={handleToggleSelectedSearchPane}
+                              getReaderTabMeta={getReaderTabMeta}
+                              onSelectTab={handleSplitTabSelect}
+                              onCloseTab={handleSplitTabClose}
+                              onOpenSourcePicker={openSourcePicker}
+                              trailingControls={
+                                <>
+                                  <SourceSearch
+                                    value={searchQuery}
+                                    matchIndex={searchMatchIndex}
+                                    matchCount={searchMatchCount}
+                                    isActive={isSearchActive}
+                                    onQueryChange={handleSearchQueryChange}
+                                    onPrev={handlePrevMatch}
+                                    onNext={handleNextMatch}
+                                    onClose={handleSearchClose}
+                                    onOpen={handleSearchOpen}
+                                    compactWhenInactive
+                                    className={cn(isSearchActive && "min-w-0 w-full max-w-[220px]")}
+                                  />
+                                  {renderSplitToggleButton()}
+                                </>
+                              }
+                              paneText={getPaneText(activePaneHash)}
+                              paneError={getPaneError(activePaneHash)}
+                              paneLoading={getPaneLoading(activePaneHash)}
+                              resolvedSourcePdfHash={resolvedSourcePdfHash}
+                              displayHighlights={displayHighlights}
+                              activeHighlightId={activeId}
+                              searchQuery={searchQuery}
+                              activeMatchIndex={paneActiveMatchIndex}
+                              isSearchActiveMatch={isActiveSearchPane}
+                              onMatchCountChange={(count) => {
+                                setSplitSearchMatchCounts((previous) =>
+                                  previous[pane.id] === count
+                                    ? previous
+                                    : { ...previous, [pane.id]: count }
+                                );
+                              }}
+                              documentColors={documentColors}
+                              systemColors={systemColors}
+                              onHighlightColorChange={handleHighlightColorChange}
+                              onCreateHighlight={onCreateHighlight}
+                              onRemoveHighlight={onRemoveHighlight}
+                              outlineAnchorText={outlineAnchorText}
+                              outlineAnchorToken={outlineAnchorToken}
+                            />
+                          </ResizablePanel>,
+                        ];
+
+                        if (index < splitPanes.length - 1) {
+                          items.push(
+                            <ResizableHandle
+                              key={`handle:${pane.id}`}
+                              withHandle
+                              orientation="horizontal"
+                              className="bg-[#e5e5e5] after:w-2 hover:bg-[#d4d4d4]"
+                            />
+                          );
+                        }
+
+                        return items;
+                      })}
+                    </ResizablePanelGroup>
+                    <DragOverlay dropAnimation={null}>
+                      <SplitReaderDragOverlay label={activeDraggedTabMeta?.label} />
+                    </DragOverlay>
+                  </DndContext>
+                ) : (
+                <div className="flex h-12 w-full items-center justify-between overflow-hidden border-b border-[#e5e5e5] bg-white pl-2 pr-4 py-1">
+                  <div className="flex min-w-0 flex-1 items-center overflow-hidden">
+                    {readerTabs.length > 0 ? (
+                      <>
+                        <div className="flex min-w-0 flex-1 items-center overflow-x-auto scrollbar-hidden">
+                          {readerTabs.map((tab) => {
+                            const pdfHash = (tab.pdf_hash || "").trim();
+                            const tabLabel = (tab.title || tab.source || pdfHash).trim() || pdfHash;
+                            const isActiveTab =
+                              activeReaderHash === pdfHash ||
+                              (!activeReaderHash && resolvedSourcePdfHash === pdfHash);
+                            return (
+                              <SplitReaderTab
+                                key={pdfHash || tab.source}
+                                label={tabLabel}
+                                isActive={isActiveTab}
+                                onSelect={() => {
+                                  if (pdfHash) onActivateReaderTab?.(pdfHash);
+                                }}
+                                onClose={() => {
+                                  if (pdfHash && onCloseReaderTab) {
+                                    onCloseReaderTab(pdfHash);
+                                    return;
+                                  }
+                                  onClose();
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openSourcePicker(null)}
+                          className="ml-2 shrink-0 text-[#c4c4c4] transition-colors hover:text-[#a3a3a3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/20"
+                          aria-label="Open source picker"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="flex min-w-0 items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/20"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className="min-w-0 truncate text-[12px] font-normal leading-6 text-black"
+                            style={{ fontFamily: "Inter" }}
+                          >
+                            {sourceLabel}
+                          </span>
+                          <X className="h-4 w-4 shrink-0 text-[#737373]" />
+                        </div>
+                      </button>
+                    )}
+                  </div>
+                  <div className="shrink-0 flex items-center gap-2">{renderSplitToggleButton()}</div>
+                </div>
+                )}
+                {!showSplitView ? (
+                <div className="flex w-full flex-1 flex-col items-start">
+                  <div className="flex w-full items-start pt-8">
+                    <div className="flex min-w-0 flex-1 flex-col items-center pt-8">
+                      {selectedHighlightIds.length > 0 && (
+                        <div className="mb-4 flex w-full max-w-[800px] items-center gap-2">
+                          <FindRelatedArticlesButton
+                            highlightTexts={selectedHighlightTexts}
+                            onResults={handleArxivResults}
+                            onError={handleArxivError}
+                            variant="outline"
+                            size="sm"
+                          />
+                          <span className="text-xs text-muted-foreground">
+                            {selectedHighlightIds.length} highlight{selectedHighlightIds.length !== 1 ? "s" : ""} selected
+                          </span>
+                        </div>
+                      )}
+                      {showArxivPanel ? (
+                        <div className="w-full max-w-[800px]">
+                          <ArxivResultsPanel
+                            results={arxivResults}
+                            isLoading={arxivLoading}
+                            error={arxivError}
+                            onClose={handleCloseArxivPanel}
+                          />
+                        </div>
+                      ) : (
+                        <div
+                          ref={textScrollRef}
+                          className={cn(
+                            "h-[calc(100vh-168px)] w-full overflow-y-auto scrollbar-hidden",
+                            isTextFading && "fade-in"
+                          )}
+                        >
+                          <SourceTextPanel
+                            className="mx-auto w-[800px] max-w-full"
+                            fullText={fullText}
+                            highlights={displayHighlights}
+                            activeHighlightId={activeId}
+                            searchQuery={searchQuery}
+                            activeMatchIndex={searchMatchIndex}
+                            onMatchCountChange={setSearchMatchCount}
+                            documentColors={documentColors}
+                            systemColors={systemColors}
+                            onHighlightColorChange={handleHighlightColorChange}
+                            onCreateHighlight={onCreateHighlight}
+                            onRemoveHighlight={onRemoveHighlight}
+                            sourceLabel={sourceLabel}
+                            pdfHash={resolvedSourcePdfHash}
+                            isLoading={isLoading}
+                            error={loadError}
+                            outlineAnchorText={outlineAnchorText}
+                            outlineAnchorToken={outlineAnchorToken}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                ) : null}
+              </div>
             </div>
-          )}
+          ) : null}
           {hideSourcePanel && (
             <div className="h-[calc(100vh-120px)] w-full max-w-[704px] overflow-y-auto pt-10 scrollbar-hidden lg:w-[704px]">
               {selectedHighlightIds.length > 0 && (
@@ -1000,6 +1856,89 @@ export const SourceContentView: React.FC<SourceContentViewProps> = (props) => {
           )}
         </div>
       </div>
+      {isSourcePickerOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6"
+          role="dialog"
+          aria-modal="true"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeSourcePicker();
+            }
+          }}
+        >
+          <div className="w-full max-w-[520px] rounded-[12px] bg-white p-4 shadow-[0_20px_25px_-5px_rgba(0,0,0,0.1),0_8px_10px_-6px_rgba(0,0,0,0.1)]">
+            <div className="flex items-center justify-between gap-4">
+              <p
+                className="text-[14px] font-medium leading-6 text-black"
+                style={{ fontFamily: "Inter" }}
+              >
+                Open source
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-[8px]"
+                onClick={closeSourcePicker}
+                aria-label="Close source picker"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <Input
+              ref={sourcePickerInputRef}
+              type="text"
+              value={sourcePickerQuery}
+              onChange={(event) => setSourcePickerQuery(event.target.value)}
+              placeholder="Search sources"
+              className="mt-4 h-10 rounded-[10px] border-[#e5e5e5] text-[14px] text-black focus-visible:ring-0"
+              style={{ fontFamily: "Inter" }}
+            />
+            <div className="mt-4 max-h-[360px] overflow-y-auto">
+              {filteredSourceOptions.length ? (
+                <div className="flex flex-col gap-2">
+                  {filteredSourceOptions.map((source) => {
+                    const pdfHash = (source.pdf_hash || "").trim();
+                    if (!pdfHash) return null;
+                    return (
+                      <button
+                        key={pdfHash}
+                        type="button"
+                        onClick={() => {
+                          onOpenAdditionalSource?.(pdfHash);
+                          closeSourcePicker({ preservePendingInsert: true });
+                        }}
+                        className="flex w-full items-center justify-between rounded-[10px] border border-[#e5e5e5] px-3 py-3 text-left hover:bg-[#fafafa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/20"
+                      >
+                        <span
+                          className="min-w-0 truncate text-[12px] font-normal leading-6 text-black"
+                          style={{ fontFamily: "Inter" }}
+                        >
+                          {source.source}
+                        </span>
+                        <span
+                          className="shrink-0 text-[11px] font-medium leading-4 text-[#737373]"
+                          style={{ fontFamily: "IBM Plex Sans" }}
+                        >
+                          {source.highlight_count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p
+                  className="text-[12px] font-normal leading-6 text-[#737373]"
+                  style={{ fontFamily: "Inter" }}
+                >
+                  No sources available.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };

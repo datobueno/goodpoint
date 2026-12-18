@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl *)",
+      "Bash(python3 *)",
+      "Bash(lsof *)",
+      "Bash(./start_backend.sh)",
+      "Bash(sleep *)",
+      "Bash(kill *)",
+      "Bash(source *)",
+      "Bash(uvicorn *)",
+      "Bash(python *)",
+      "Bash(pkill *)",
+      "Bash(npm run *)",
+      "Bash(touch *)",
+      "Bash(find *)",
+      "Bash(rm *)",
+      "Bash(ls *)",
+      "Bash(pip install *)",
+      "Bash(timeout *)",
+      "Bash(tee *)",
+      "Bash(pip show *)",
+      "Bash(nohup *)",
+      "Bash(tail *)",
+      "Bash(cat *)"
+    ]
+  },
+  "$version": 3
+}

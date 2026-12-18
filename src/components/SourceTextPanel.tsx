@@ -28,6 +28,8 @@ type SourceTextPanelProps = {
   isLoading?: boolean;
   error?: string | null;
   className?: string;
+  outlineAnchorText?: string;
+  outlineAnchorToken?: number;
 };
 
 type SourceSegment =
@@ -45,6 +47,11 @@ type SourceSegment =
       content: string;
       isActive: boolean;
       matchIndex: number;
+    }
+  | {
+      type: "anchor";
+      content: string;
+      isActive: boolean;
     };
 
 type HighlightRange = {
@@ -93,11 +100,14 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
   pdfHash,
   isLoading = false,
   error,
-  className
+  className,
+  outlineAnchorText,
+  outlineAnchorToken
 }) => {
   const textContainerRef = useRef<HTMLParagraphElement | null>(null);
   const highlightRef = useRef<HTMLSpanElement | null>(null);
   const searchMatchRef = useRef<HTMLSpanElement | null>(null);
+  const outlineAnchorRef = useRef<HTMLSpanElement | null>(null);
   const pickerRef = useRef<HTMLDivElement | null>(null);
   const pickerAnchorRef = useRef<HTMLSpanElement | null>(null);
   const selectionPickerRef = useRef<HTMLDivElement | null>(null);
@@ -194,6 +204,14 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
     const safeEnd = Math.min(text.length, end + windowSize);
     return normalizeSelectionText(text.slice(safeStart, safeEnd));
   };
+
+  const outlineAnchorMatch = useMemo(() => {
+    const query = normalizeSelectionText(outlineAnchorText || "");
+    if (!query || !fullText) return null;
+    const { normalized, indexMap } = buildNormalizedIndexMap(fullText);
+    const match = findMatchInNormalized(normalized, indexMap, normalizeForMatch(query), 0);
+    return match ? { start: match.start, end: match.end } : null;
+  }, [fullText, outlineAnchorText]);
 
   const resolveLineNumber = (text: string, start: number) => {
     if (!text) return 0;
@@ -308,6 +326,17 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
     return findAllMatchesInText(fullText, searchQuery);
   }, [fullText, searchQuery]);
 
+  const outlineAnchorMatches = useMemo(() => {
+    if (!outlineAnchorMatch) return [];
+    if (hasOverlap(highlightRanges, outlineAnchorMatch.start, outlineAnchorMatch.end)) {
+      return [];
+    }
+    if (hasOverlap(rawSearchMatches, outlineAnchorMatch.start, outlineAnchorMatch.end)) {
+      return [];
+    }
+    return [{ ...outlineAnchorMatch, index: 0 }];
+  }, [highlightRanges, outlineAnchorMatch, rawSearchMatches]);
+
   const searchMatches = useMemo(() => {
     if (!rawSearchMatches.length) return [];
     const filtered: Array<{ start: number; end: number; index: number }> = [];
@@ -325,6 +354,7 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
   const segments = useMemo<SourceSegment[]>(() => {
     if (!fullText) return [];
     const combinedRanges = [
+      ...outlineAnchorMatches.map((range) => ({ ...range, type: "anchor" as const })),
       ...highlightRanges.map((range) => ({ ...range, type: "highlight" as const })),
       ...searchMatches.map((range) => ({ ...range, type: "search" as const }))
     ].sort((a, b) => a.start - b.start);
@@ -351,6 +381,12 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
             isActive: range.isActive,
             id: range.id
           });
+        } else if (range.type === "anchor") {
+          nextSegments.push({
+            type: "anchor",
+            content: fullText.slice(range.start, range.end + 1),
+            isActive: true
+          });
         } else {
           nextSegments.push({
             type: "search",
@@ -368,7 +404,7 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
     }
 
     return nextSegments;
-  }, [activeMatchIndex, fullText, highlightRanges, searchMatches]);
+  }, [activeMatchIndex, fullText, highlightRanges, outlineAnchorMatches, searchMatches]);
 
   const firstHighlightIndex = useMemo(() => {
     if (!segments.length) return -1;
@@ -404,6 +440,17 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
       inline: "nearest"
     });
   }, [activeMatchIndex, searchMatches.length, searchQuery]);
+
+  useEffect(() => {
+    if (!outlineAnchorText?.trim() || !outlineAnchorToken) return;
+    if (!outlineAnchorMatches.length) return;
+    if (!outlineAnchorRef.current) return;
+    outlineAnchorRef.current.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+      inline: "nearest"
+    });
+  }, [outlineAnchorMatches.length, outlineAnchorText, outlineAnchorToken]);
 
   useEffect(() => {
     if (openPickerIndex === null && !selectionPickerPosition) return;
@@ -517,6 +564,18 @@ export const SourceTextPanel: React.FC<SourceTextPanelProps> = ({
                   boxDecorationBreak: "clone",
                   WebkitBoxDecorationBreak: "clone"
                 }}
+              >
+                {segment.content}
+              </span>
+            );
+          }
+
+          if (segment.type === "anchor") {
+            return (
+              <span
+                key={`anchor-${idx}`}
+                ref={outlineAnchorRef}
+                className="inline rounded-[2px] bg-[#f4f1d2] px-0.5 text-black"
               >
                 {segment.content}
               </span>

@@ -217,7 +217,6 @@ async def create_highlight(payload: CreateHighlightRequest):
     2. Highlights de un PDF: `GET /api/highlights?pdf_hash=abc123`
     3. Con datos en caché: `GET /api/highlights?allow_cached=true`
     """,
-    response_model=List[HighlightResponse],
     responses={
         200: {
             "description": "Lista de highlights",

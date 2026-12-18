@@ -1,17 +1,13 @@
 import React from "react";
 import { cn } from "../lib/utils";
 import { mapColorToHex } from "../lib/colorMap";
+import { FileText } from "lucide-react";
 
 const escapeRegExp = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const extractQueryTerms = (query: string) => {
-  const stripped = query.replace(/(?:^|\s)@[\w\-.]+/g, " ");
-  return stripped
-    .split(/[\s,.;:!?]+/)
-    .map((term) => term.trim())
-    .filter((term) => term.length > 1);
-};
+const normalizeSearchQuery = (query: string) =>
+  query.replace(/(?:^|\s)@[\w\-.]+/g, " ").replace(/\s+/g, " ").trim();
 
 const darkenHex = (hex: string, amount = 0.2) => {
   const cleaned = hex.replace("#", "");
@@ -25,15 +21,15 @@ const darkenHex = (hex: string, amount = 0.2) => {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 };
 
-// Renderizar texto con underline en matches; opcionalmente con fondo.
+// Renderizar texto con bloques de highlight completos para los matches.
 const renderWithUnderline = (
   text: string,
   query: string,
-  underlineColor: string,
+  _underlineColor: string,
   backgroundColor?: string
 ) => {
-  const terms = extractQueryTerms(query);
-  if (terms.length === 0) {
+  const normalizedQuery = normalizeSearchQuery(query);
+  if (!normalizedQuery) {
     return (
       <span
         style={{
@@ -46,8 +42,8 @@ const renderWithUnderline = (
       </span>
     );
   }
-  
-  const pattern = terms.map(escapeRegExp).join("|");
+
+  const pattern = escapeRegExp(normalizedQuery);
   if (!pattern) {
     return (
       <span
@@ -61,27 +57,27 @@ const renderWithUnderline = (
       </span>
     );
   }
-  
+
   const matcher = new RegExp(pattern, "gi");
   const segments: Array<{ text: string; isMatch: boolean }> = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
-  
+
   while ((match = matcher.exec(text)) !== null) {
     const start = match.index;
     const end = start + match[0].length;
-    
+
     if (start > lastIndex) {
       segments.push({ text: text.slice(lastIndex, start), isMatch: false });
     }
     segments.push({ text: text.slice(start, end), isMatch: true });
     lastIndex = end;
   }
-  
+
   if (lastIndex < text.length) {
     segments.push({ text: text.slice(lastIndex), isMatch: false });
   }
-  
+
   if (segments.length === 0) {
     return (
       <span
@@ -96,18 +92,19 @@ const renderWithUnderline = (
     );
   }
 
+  const matchBackgroundColor = backgroundColor
+    ? darkenHex(backgroundColor, 0.12)
+    : "rgba(0, 0, 0, 0.12)";
+
   return segments.map((segment, index) => {
     return (
       <span
         key={`seg-${index}`}
         style={{
-          backgroundColor,
-          boxDecorationBreak: backgroundColor ? "clone" : undefined,
-          WebkitBoxDecorationBreak: backgroundColor ? "clone" : undefined,
-          textDecorationLine: segment.isMatch ? "underline" : undefined,
-          textDecorationColor: segment.isMatch ? underlineColor : undefined,
-          textDecorationThickness: segment.isMatch ? "2px" : undefined,
-          textUnderlineOffset: segment.isMatch ? "3px" : undefined
+          backgroundColor: segment.isMatch ? matchBackgroundColor : backgroundColor,
+          boxDecorationBreak: segment.isMatch || backgroundColor ? "clone" : undefined,
+          WebkitBoxDecorationBreak: segment.isMatch || backgroundColor ? "clone" : undefined,
+          borderRadius: segment.isMatch ? "2px" : undefined
         }}
       >
         {segment.text}
@@ -123,6 +120,7 @@ export type SearchHighlight = {
   highlighted_text?: string;
   embedded_text?: string;
   source?: string;
+  pdf_hash?: string;
   color?: string;
   color_hex?: string;
   page?: number | null;
@@ -135,6 +133,28 @@ export type SearchGroup = {
   upload_date?: string | null;
   count: number;
   highlights: SearchHighlight[];
+};
+
+// Unified Search types (blocks + highlights)
+export type UnifiedSearchResult = {
+  id: string;
+  text: string;
+  source_type: "highlight" | "block";
+  is_highlighted: boolean;
+  page: number;
+  source: string;
+  similarity_score: number;
+  color?: string | null;
+  color_hex?: string | null;
+  pdf_hash: string;
+  block_type?: string;
+};
+
+export type UnifiedSearchGroup = {
+  section: "highlights" | "blocks";
+  label: string;
+  count: number;
+  items: UnifiedSearchResult[];
 };
 
 type SearchResultItemProps = {
@@ -292,6 +312,151 @@ export const SearchResultsList = ({
                 runningIndex += 1;
                 return (
                   <SearchResultItem
+                    key={item.id}
+                    item={item}
+                    index={currentIndex}
+                    active={currentIndex === activeIndex}
+                    query={query}
+                    onSelect={onSelectResult}
+                    onRegisterItem={onRegisterItem}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+};
+
+// ============================================================================
+// UNIFIED SEARCH RESULTS (blocks + highlights)
+// ============================================================================
+
+type UnifiedSearchResultItemProps = {
+  item: UnifiedSearchResult;
+  index: number;
+  active: boolean;
+  query: string;
+  onSelect?: (highlightId: string) => void;
+  onRegisterItem?: (index: number, node: HTMLDivElement | null) => void;
+};
+
+export const UnifiedSearchResultItem = ({
+  item,
+  index,
+  active,
+  query,
+  onSelect,
+  onRegisterItem
+}: UnifiedSearchResultItemProps) => {
+  const text = item.text || "";
+  const sourceLabel = item.source || "Sin fuente";
+  const colorHex = item.color_hex || (item.color ? mapColorToHex(item.color) : "#FFEB3B");
+  const colorHexDark = darkenHex(colorHex);
+  const pageValue = typeof item.page === "number" ? item.page : null;
+  const pageLabel = pageValue !== null ? `p. ${pageValue}` : "";
+  const isHighlight = item.is_highlighted;
+  const isSelectable = !!onSelect && isHighlight;
+
+  const handleSelect = () => {
+    if (!onSelect) return;
+    onSelect(item.id);
+  };
+
+  return (
+    <div
+      ref={(node) => {
+        if (onRegisterItem) {
+          onRegisterItem(index, node);
+        }
+      }}
+      className={cn(
+        "group relative isolate flex w-full flex-col items-start gap-6 rounded-sm px-2 py-2 transition-transform duration-200 ease-out",
+        isSelectable && "cursor-pointer",
+        active && "translate-x-8 pl-4"
+      )}
+      role={isSelectable ? "button" : undefined}
+      tabIndex={isSelectable ? 0 : undefined}
+      onKeyDown={(event) => {
+        if (!isSelectable) return;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          handleSelect();
+        }
+      }}
+      onClick={isSelectable ? handleSelect : undefined}
+    >
+      <div
+        className="flex items-center justify-between text-[12px] font-medium leading-[16px] text-black"
+        style={{ fontFamily: "IBM Plex Sans" }}
+      >
+        <div className="flex min-w-0 items-center gap-6">
+          <span className="min-w-0 truncate">{sourceLabel}</span>
+          {pageValue !== null && <span className="shrink-0">{pageLabel}</span>}
+          {isHighlight ? (
+            <span
+              className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+              style={{ backgroundColor: colorHex, color: colorHexDark.length > 4 ? "#000" : "#fff" }}
+            >
+              Highlight
+            </span>
+          ) : (
+            <span className="flex shrink-0 items-center gap-1 rounded-sm bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-600">
+              <FileText className="h-3 w-3" />
+              Texto
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="relative">
+        <p
+          className="font-normal text-[16px] leading-[21px] text-black"
+          style={{ fontFamily: "\"Playfair Display\", serif" }}
+        >
+          {renderWithUnderline(text, query, colorHexDark, isHighlight ? colorHex : undefined)}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+type UnifiedSearchResultsListProps = {
+  groups: UnifiedSearchGroup[];
+  activeIndex: number;
+  query: string;
+  onSelectResult?: (highlightId: string) => void;
+  onRegisterItem?: (index: number, node: HTMLDivElement | null) => void;
+};
+
+export const UnifiedSearchResultsList = ({
+  groups,
+  activeIndex,
+  query,
+  onSelectResult,
+  onRegisterItem
+}: UnifiedSearchResultsListProps) => {
+  let runningIndex = 0;
+
+  return (
+    <>
+      {groups.map((group, groupIndex) => {
+        const safeItems = Array.isArray(group.items) ? group.items : [];
+        if (safeItems.length === 0) return null;
+
+        return (
+          <div key={`${group.section}-${groupIndex}`} className="flex flex-col gap-2">
+            <div className="flex items-center justify-between border-b border-neutral-200 pb-2">
+              <p className="text-[12px] font-medium text-neutral-700">{group.label}</p>
+              <span className="text-[12px] font-medium text-neutral-500">{group.count}</span>
+            </div>
+            <div className="flex flex-col gap-1">
+              {safeItems.map((item) => {
+                const currentIndex = runningIndex;
+                runningIndex += 1;
+                return (
+                  <UnifiedSearchResultItem
                     key={item.id}
                     item={item}
                     index={currentIndex}

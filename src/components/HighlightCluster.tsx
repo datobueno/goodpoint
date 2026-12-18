@@ -41,6 +41,7 @@ type HighlightClusterProps = {
   searchQuery?: string;
   onToggle?: () => void;
   onSelectHighlight?: (highlightId: string) => void;
+  onOpenHighlightSource?: (highlight: Slide) => void;
   onToggleSelectHighlight?: (highlightId: string) => void;
   onRemoveHighlight?: (clusterId: string, highlightIds: string[]) => void;
   onReorderHighlights?: (nextHighlights: Slide[]) => void;
@@ -101,6 +102,7 @@ export const HighlightCluster: React.FC<HighlightClusterProps> = ({
   searchQuery = "",
   onToggle,
   onSelectHighlight,
+  onOpenHighlightSource,
   onToggleSelectHighlight,
   onRemoveHighlight,
   onReorderHighlights,
@@ -204,6 +206,7 @@ export const HighlightCluster: React.FC<HighlightClusterProps> = ({
       forceHover={forceHover}
       searchQuery={searchQuery}
       onSelect={onSelectHighlight ? () => onSelectHighlight(highlight.id) : undefined}
+      onOpenSource={onOpenHighlightSource ? () => onOpenHighlightSource(highlight) : undefined}
       onToggleSelect={
         onToggleSelectHighlight ? () => onToggleSelectHighlight(highlight.id) : undefined
       }

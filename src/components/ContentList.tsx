@@ -17,17 +17,29 @@ import {
   verticalListSortingStrategy
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { ChevronRight } from "lucide-react";
 import { cn } from "../lib/utils";
 import type { HighlightCluster as HighlightClusterType, Slide } from "../types";
+import type { DocumentOutlineNode } from "../lib/api";
 import { HighlightItem } from "./HighlightItem";
 import { HighlightCluster } from "./HighlightCluster";
 import type { ArxivResponse } from "../lib/api";
+import { Badge } from "./ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
+import { Button } from "./ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 
 type ContentListVariant = "default" | "drag" | "clusterActive";
 
 type ContentItem =
   | { id: string; type: "highlight"; highlight: Slide }
   | { id: string; type: "cluster"; cluster: HighlightClusterType; highlights: Slide[] };
+
+type SourceGroup<T> = {
+  key: string;
+  label: string;
+  items: T[];
+};
 
 type ContentListProps = {
   variant?: ContentListVariant;
@@ -50,6 +62,7 @@ type ContentListProps = {
   activeHighlightId?: string | null;
   selectedHighlightIds?: string[];
   onSelectHighlight?: (highlightId: string) => void;
+  onOpenHighlightSource?: (highlight: Slide) => void;
   onToggleSelectHighlight?: (highlightId: string) => void;
   onAssignHighlight?: (clusterId: string, highlightIds: string[]) => void;
   onRemoveHighlight?: (clusterId: string, highlightIds: string[]) => void;
@@ -60,6 +73,15 @@ type ContentListProps = {
   onArxivResults?: (results: ArxivResponse) => void;
   /** Callback when arXiv search fails from a cluster */
   onArxivError?: (error: string) => void;
+  outlineMode?: boolean;
+  outlineItems?: DocumentOutlineNode[];
+  outlineScopeLabel?: string;
+  outlineLoading?: boolean;
+  outlineError?: string | null;
+  outlineApproximate?: boolean;
+  outlineSourceDocumentCount?: number | null;
+  outlineEmptyMessage?: string;
+  onOpenOutlineItem?: (item: DocumentOutlineNode) => void;
 };
 
 type SortableItemProps = {
@@ -100,6 +122,56 @@ const SortableItem: React.FC<SortableItemProps> = ({ id, className, children }) 
   );
 };
 
+const getContentItemSource = (item: ContentItem) => {
+  if (item.type === "highlight") {
+    const label = (item.highlight.article || "").trim();
+    return {
+      key: label || item.highlight.pdf_hash || "unknown",
+      label: label || item.highlight.pdf_hash || "Sin fuente"
+    };
+  }
+
+  const labels = Array.from(
+    new Set(item.highlights.map((highlight) => (highlight.article || "").trim()).filter(Boolean))
+  );
+  if (labels.length === 1) {
+    return {
+      key: labels[0],
+      label: labels[0]
+    };
+  }
+  if (labels.length > 1) {
+    return {
+      key: `mixed:${item.cluster.id}`,
+      label: "Varias fuentes"
+    };
+  }
+  const fallbackHash = item.highlights[0]?.pdf_hash || item.cluster.id;
+  return {
+    key: fallbackHash,
+    label: fallbackHash || "Sin fuente"
+  };
+};
+
+const groupSequentialItems = <T,>(
+  items: T[],
+  getGroup: (item: T) => { key: string; label: string }
+): SourceGroup<T>[] =>
+  items.reduce<SourceGroup<T>[]>((acc, item) => {
+    const group = getGroup(item);
+    const existing = acc.find((entry) => entry.key === group.key);
+    if (existing) {
+      existing.items.push(item);
+      return acc;
+    }
+    acc.push({
+      key: group.key,
+      label: group.label,
+      items: [item]
+    });
+    return acc;
+  }, []);
+
 export const ContentList: React.FC<ContentListProps> = ({
   variant = "default",
   className,
@@ -118,6 +190,7 @@ export const ContentList: React.FC<ContentListProps> = ({
   activeHighlightId,
   selectedHighlightIds = [],
   onSelectHighlight,
+  onOpenHighlightSource,
   onToggleSelectHighlight,
   onAssignHighlight,
   onRemoveHighlight,
@@ -125,7 +198,16 @@ export const ContentList: React.FC<ContentListProps> = ({
   onReorder,
   onRegisterHighlightRef,
   onArxivResults,
-  onArxivError
+  onArxivError,
+  outlineMode = false,
+  outlineItems = [],
+  outlineScopeLabel,
+  outlineLoading = false,
+  outlineError = null,
+  outlineApproximate = false,
+  outlineSourceDocumentCount = null,
+  outlineEmptyMessage,
+  onOpenOutlineItem
 }) => {
   const clusterById = useMemo(
     () => new Map(clusters.map((cluster) => [cluster.id, cluster])),
@@ -182,6 +264,10 @@ export const ContentList: React.FC<ContentListProps> = ({
   }, [highlights, enableClustering, clusterById]);
 
   const [expandedClusters, setExpandedClusters] = useState<Set<string>>(new Set());
+  const [openContentGroups, setOpenContentGroups] = useState<Set<string>>(new Set());
+  const [openOutlineGroups, setOpenOutlineGroups] = useState<Set<string>>(new Set());
+  const prevContentGroupKeysRef = React.useRef<string[]>([]);
+  const prevOutlineGroupKeysRef = React.useRef<string[]>([]);
 
   useEffect(() => {
     if (!activeHighlightId) return;
@@ -414,6 +500,80 @@ export const ContentList: React.FC<ContentListProps> = ({
     .map((id) => itemsById.get(id))
     .filter(Boolean) as ContentItem[];
 
+  const contentGroups = useMemo(
+    () => groupSequentialItems(enableDragReorder ? orderedItems : items, getContentItemSource),
+    [enableDragReorder, items, orderedItems]
+  );
+
+  const outlineGroups = useMemo(
+    () =>
+      groupSequentialItems(outlineItems, (item) => ({
+        key: item.document_pdf_hash || "unknown",
+        label: (item.source_label || outlineScopeLabel || "Documento").trim()
+      })),
+    [outlineItems, outlineScopeLabel]
+  );
+
+  useEffect(() => {
+    setOpenContentGroups((prev) => {
+      const nextKeys = contentGroups.map((group) => group.key);
+      const prevKeys = prevContentGroupKeysRef.current;
+      prevContentGroupKeysRef.current = nextKeys;
+      if (!nextKeys.length) {
+        return prev.size ? new Set() : prev;
+      }
+      if (!prev.size && !prevKeys.length) {
+        return new Set(nextKeys);
+      }
+      const next = new Set(Array.from(prev).filter((key) => nextKeys.includes(key)));
+      nextKeys.forEach((key) => {
+        if (!prevKeys.includes(key)) {
+          next.add(key);
+        }
+      });
+      return next;
+    });
+  }, [contentGroups]);
+
+  useEffect(() => {
+    setOpenOutlineGroups((prev) => {
+      const nextKeys = outlineGroups.map((group) => group.key);
+      const prevKeys = prevOutlineGroupKeysRef.current;
+      prevOutlineGroupKeysRef.current = nextKeys;
+      if (!nextKeys.length) {
+        return prev.size ? new Set() : prev;
+      }
+      if (!prev.size && !prevKeys.length) {
+        return new Set(nextKeys);
+      }
+      const next = new Set(Array.from(prev).filter((key) => nextKeys.includes(key)));
+      nextKeys.forEach((key) => {
+        if (!prevKeys.includes(key)) {
+          next.add(key);
+        }
+      });
+      return next;
+    });
+  }, [outlineGroups]);
+
+  useEffect(() => {
+    if (!activeHighlightId) return;
+    const activeGroup = contentGroups.find((group) =>
+      group.items.some((item) =>
+        item.type === "highlight"
+          ? item.highlight.id === activeHighlightId
+          : item.highlights.some((highlight) => highlight.id === activeHighlightId)
+      )
+    );
+    if (!activeGroup) return;
+    setOpenContentGroups((prev) => {
+      if (prev.has(activeGroup.key)) return prev;
+      const next = new Set(prev);
+      next.add(activeGroup.key);
+      return next;
+    });
+  }, [activeHighlightId, contentGroups]);
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
@@ -502,6 +662,7 @@ export const ContentList: React.FC<ContentListProps> = ({
           forceHover={clusterTargetId === item.highlight.id}
           searchQuery={searchQuery}
           onSelect={onSelectHighlight ? () => onSelectHighlight(item.highlight.id) : undefined}
+          onOpenSource={onOpenHighlightSource ? () => onOpenHighlightSource(item.highlight) : undefined}
           onToggleSelect={
             onToggleSelectHighlight
               ? () => onToggleSelectHighlight(item.highlight.id)
@@ -539,6 +700,7 @@ export const ContentList: React.FC<ContentListProps> = ({
           });
         }}
         onSelectHighlight={onSelectHighlight}
+        onOpenHighlightSource={onOpenHighlightSource}
         onToggleSelectHighlight={onToggleSelectHighlight}
         onRemoveHighlight={onRemoveHighlight}
         onRegisterHighlightRef={onRegisterHighlightRef}
@@ -575,9 +737,169 @@ export const ContentList: React.FC<ContentListProps> = ({
     );
   }
 
-  const content = (enableDragReorder ? orderedItems : items).map((item) =>
-    renderItem(item, true)
-  );
+  if (outlineMode) {
+    return (
+      <div className={cn("flex w-full flex-col gap-[16px]", className)}>
+        <Card className="border-black/10 bg-white shadow-none">
+          <CardHeader className="flex-row items-start justify-between gap-3 space-y-0 p-4 pb-2">
+            <div className="min-w-0">
+              <CardTitle className="text-[18px] font-semibold leading-[24px] text-black">
+                {outlineScopeLabel || "Esquema del documento"}
+              </CardTitle>
+              <CardDescription className="mt-1 text-[12px] leading-[16px] text-black/45">
+                {outlineSourceDocumentCount !== null
+                  ? `${outlineSourceDocumentCount} documento${outlineSourceDocumentCount === 1 ? "" : "s"}`
+                  : "Fuente entregada por backend"}
+              </CardDescription>
+            </div>
+            {outlineApproximate ? (
+              <Badge
+                variant="outline"
+                className="rounded-full border-black/10 px-2 py-1 text-[11px] font-medium uppercase tracking-[0.16em] text-black/55"
+              >
+                aproximado
+              </Badge>
+            ) : null}
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4 p-4 pt-2">
+            {outlineLoading ? (
+              <Card className="border-black/10 bg-white shadow-none">
+                <CardContent className="px-4 py-6 text-[13px] text-black/45">
+                  Cargando esquema...
+                </CardContent>
+              </Card>
+            ) : outlineError ? (
+              <Card className="border-black/10 bg-white shadow-none">
+                <CardContent className="px-4 py-6 text-[13px] text-black/60">
+                  {outlineError}
+                </CardContent>
+              </Card>
+            ) : outlineGroups.length ? (
+              <div className="flex flex-col gap-4">
+                {outlineGroups.map((group) => (
+                  <Collapsible
+                    key={group.key}
+                    open={openOutlineGroups.has(group.key)}
+                    onOpenChange={(open) => {
+                      setOpenOutlineGroups((prev) => {
+                        const next = new Set(prev);
+                        if (open) {
+                          next.add(group.key);
+                        } else {
+                          next.delete(group.key);
+                        }
+                        return next;
+                      });
+                    }}
+                  >
+                    <Card className="border-black/10 bg-white shadow-none">
+                      <CardHeader className="p-0">
+                        <CollapsibleTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="h-auto w-full justify-start rounded-lg px-4 py-3 shadow-none hover:bg-black/[0.02]"
+                          >
+                            <div className="flex w-full items-center justify-between gap-3 text-left">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <ChevronRight
+                                  className={cn(
+                                    "h-4 w-4 shrink-0 text-black/45 transition-transform",
+                                    openOutlineGroups.has(group.key) && "rotate-90"
+                                  )}
+                                />
+                                <div className="min-w-0">
+                                  <div className="truncate text-[13px] font-medium uppercase tracking-[0.16em] text-black/60">
+                                    {group.label}
+                                  </div>
+                                </div>
+                              </div>
+                              <Badge
+                                variant="outline"
+                                className="rounded-full border-black/10 px-2 py-0.5 text-[10px] font-medium text-black/55"
+                              >
+                                {group.items.length}
+                              </Badge>
+                            </div>
+                          </Button>
+                        </CollapsibleTrigger>
+                      </CardHeader>
+                      <CollapsibleContent>
+                        <CardContent className="flex flex-col gap-2 p-4 pt-0">
+                          {group.items.map((item, index) => {
+                            const confidenceValue =
+                              typeof item.confidence === "number"
+                                ? item.confidence
+                                : Number.parseFloat(String(item.confidence || 0));
+                            const isSubtle = item.approximate || confidenceValue < 0.75;
+                            const indent = Math.max(0, (item.level || 1) - 1) * 16;
+                            return (
+                              <Card
+                                key={`${group.key}-${item.page_number}-${index}-${item.label}`}
+                                className={cn(
+                                  "border-black/8 shadow-none",
+                                  isSubtle && "bg-black/[0.015]"
+                                )}
+                                style={{ marginLeft: indent }}
+                              >
+                                <CardContent className="p-0">
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    className="h-auto w-full justify-start rounded-lg p-3 text-left shadow-none hover:bg-black/[0.02]"
+                                    onClick={() => onOpenOutlineItem?.(item)}
+                                  >
+                                    <div className="flex w-full items-start justify-between gap-3">
+                                      <div className="min-w-0 flex-1">
+                                        <div
+                                          className={cn(
+                                            "text-[14px] leading-[20px] text-black",
+                                            item.level && item.level > 1 && "font-medium"
+                                          )}
+                                        >
+                                          {item.label}
+                                        </div>
+                                        {item.source_label && group.label !== item.source_label ? (
+                                          <div className="mt-1 text-[11px] leading-[14px] text-black/45">
+                                            {item.source_label}
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                      <div className="flex shrink-0 items-center gap-2 text-[11px] leading-[14px] text-black/50">
+                                        <span>p. {item.page_number}</span>
+                                        {item.approximate ? (
+                                          <Badge
+                                            variant="outline"
+                                            className="rounded-full border-black/10 px-2 py-0.5 text-[10px] font-medium text-black/55"
+                                          >
+                                            aprox.
+                                          </Badge>
+                                        ) : null}
+                                      </div>
+                                    </div>
+                                  </Button>
+                                </CardContent>
+                              </Card>
+                            );
+                          })}
+                        </CardContent>
+                      </CollapsibleContent>
+                    </Card>
+                  </Collapsible>
+                ))}
+              </div>
+            ) : (
+              <Card className="border-black/10 bg-white shadow-none">
+                <CardContent className="px-4 py-6 text-[13px] text-black/45">
+                  {outlineEmptyMessage || "No se detectaron secciones fiables en este documento."}
+                </CardContent>
+              </Card>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -646,7 +968,60 @@ export const ContentList: React.FC<ContentListProps> = ({
           </SortableContext>
         </DndContext>
       ) : (
-        content
+        contentGroups.map((group) => (
+          <Collapsible
+            key={group.key}
+            open={openContentGroups.has(group.key)}
+            onOpenChange={(open) => {
+              setOpenContentGroups((prev) => {
+                const next = new Set(prev);
+                if (open) {
+                  next.add(group.key);
+                } else {
+                  next.delete(group.key);
+                }
+                return next;
+              });
+            }}
+          >
+            <Card className="border-black/10 bg-white shadow-none">
+              <CardHeader className="p-0">
+                <CollapsibleTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-auto w-full justify-start rounded-lg px-4 py-3 shadow-none hover:bg-black/[0.02]"
+                  >
+                    <div className="flex w-full items-center justify-between gap-3 text-left">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ChevronRight
+                          className={cn(
+                            "h-4 w-4 shrink-0 text-black/45 transition-transform",
+                            openContentGroups.has(group.key) && "rotate-90"
+                          )}
+                        />
+                        <div className="truncate text-[13px] font-medium uppercase tracking-[0.16em] text-black/60">
+                          {group.label}
+                        </div>
+                      </div>
+                      <Badge
+                        variant="outline"
+                        className="rounded-full border-black/10 px-2 py-0.5 text-[10px] font-medium text-black/55"
+                      >
+                        {group.items.length}
+                      </Badge>
+                    </div>
+                  </Button>
+                </CollapsibleTrigger>
+              </CardHeader>
+              <CollapsibleContent>
+                <CardContent className="flex flex-col gap-[16px] p-4 pt-0">
+                  {group.items.map((item) => renderItem(item, true))}
+                </CardContent>
+              </CollapsibleContent>
+            </Card>
+          </Collapsible>
+        ))
       )}
     </div>
   );

@@ -15,6 +15,7 @@ from backend.services.highlight_store import load_api_highlights, load_highlight
 from backend.services.pdf_processor import PdfProcessorService
 from backend.services.phi4_service import phi4_service
 from backend.services.search_service import SearchService
+from backend.services.source_metadata_service import SourceMetadataService, source_metadata_service
 from backend.services.supabase_client import get_supabase
 
 __all__ = [
@@ -27,6 +28,7 @@ __all__ = [
     "HighlightService",
     "PdfProcessorService",
     "SearchService",
+    "SourceMetadataService",
     "arxiv_service",
     "color_name_to_rgb",
     "get_embedding_service",
@@ -37,4 +39,5 @@ __all__ = [
     "phi4_service",
     "rgb_to_hex",
     "save_highlights_store",
+    "source_metadata_service",
 ]

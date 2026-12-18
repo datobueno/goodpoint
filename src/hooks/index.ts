@@ -5,3 +5,4 @@ export * from './useHighlights';
 export * from './usePdfUpload';
 export * from './useClusters';
 export * from './useSearch';
+export * from './useZoteroLibrary';

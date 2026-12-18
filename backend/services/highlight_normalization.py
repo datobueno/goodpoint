@@ -255,4 +255,7 @@ def normalize_highlight_for_api(highlight: Dict[str, Any]) -> Dict[str, Any]:
         "paragraph": highlight.get("paragraph"),
         "upload_date": highlight.get("upload_date"),
         "pdf_hash": highlight.get("pdf_hash"),
+        # Zotero-specific fields
+        "zotero_item_key": highlight.get("zotero_item_key"),
+        "zotero_attachment_key": highlight.get("zotero_attachment_key"),
     }

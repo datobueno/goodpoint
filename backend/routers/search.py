@@ -9,7 +9,7 @@ from difflib import SequenceMatcher
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field, ValidationError
 from rapidfuzz import fuzz
 
@@ -26,8 +26,10 @@ from backend.core.config import (
 )
 from backend.core.errors import http_error
 from backend.core.paths import GENERATED_DIR
+from backend.schemas.api import SearchScopeListResponse
 from backend.services.embedding_service import get_embedding_service
 from backend.services.highlight_store import load_api_highlights, load_highlights_by_colors
+from backend.services.search_scope_service import parse_scope_keys_param, search_scope_service
 
 
 logger = logging.getLogger(__name__)
@@ -115,11 +117,18 @@ def canonicalize_color(value: str) -> str:
     return alias or value.strip()
 
 
+def normalize_search_phrase(value: str) -> str:
+    normalized = str(value or "").strip().casefold()
+    normalized = re.sub(r"\s+", " ", normalized)
+    return normalized
+
+
 def fuzzy_search_highlights(query: str, highlights: List[Dict[str, Any]], threshold: int = 80) -> List[Dict[str, Any]]:
     if not query:
         return [dict(highlight, relevance_score=1.0) for highlight in highlights]
 
-    query_norm = query.strip().lower()
+    query_norm = normalize_search_phrase(query)
+    query_terms = query_norm.split()
     results: List[Dict[str, Any]] = []
     for highlight in highlights:
         highlight_text = str(
@@ -133,7 +142,13 @@ def fuzzy_search_highlights(query: str, highlights: List[Dict[str, Any]], thresh
 
         best_score = 0.0
         for text in candidates:
-            score = float(fuzz.partial_ratio(query_norm, text.lower()))
+            normalized_text = normalize_search_phrase(text)
+            if len(query_terms) > 1:
+                if query_norm not in normalized_text:
+                    continue
+                score = 100.0
+            else:
+                score = float(fuzz.partial_ratio(query_norm, normalized_text))
             if score > best_score:
                 best_score = score
 
@@ -355,6 +370,25 @@ def _term_to_sentence(term: str) -> str:
 
 
 @router.get(
+    "/api/search/scopes",
+    response_model=SearchScopeListResponse,
+    tags=["Search"],
+    summary="Listar scopes de búsqueda para autocompletar con @",
+)
+async def list_search_scopes(
+    q: str = Query("", description="Filtro de texto para label del scope"),
+    types: Optional[str] = Query(None, description="CSV de tipos permitidos: folder,file"),
+    limit: int = Query(50, ge=1, le=200, description="Máximo de scopes devueltos"),
+):
+    scope_types = parse_csv_param(types)
+    scopes = search_scope_service.list_scopes(query=q, scope_types=scope_types, limit=limit)
+    return {
+        "scopes": scopes,
+        "total": len(scopes),
+    }
+
+
+@router.get(
     "/api/highlights/search",
     tags=["Search"],
     summary="Búsqueda fuzzy y filtrado de highlights",
@@ -366,6 +400,7 @@ async def search_highlights(
     q: str = "",
     sources: Optional[str] = None,
     colors: Optional[str] = None,
+    scope_keys: Optional[str] = None,
     fuzzy_threshold: int = 80,
     group_by: str = "upload_date",
     limit: int = 100,
@@ -386,6 +421,10 @@ async def search_highlights(
     sources_list.extend(parsed.get("sources", []))
     colors_list = parse_csv_param(colors)
     colors_list.extend(parsed.get("colors", []))
+    resolved_scope_keys = parse_scope_keys_param(scope_keys)
+    scope_filters = search_scope_service.resolve_scope_filters(resolved_scope_keys)
+    if scope_filters["root_collection_keys"]:
+        search_scope_service.prime_folder_scopes(scope_filters["root_collection_keys"])
 
     seen_sources = set()
     sources_final: List[str] = []
@@ -407,6 +446,25 @@ async def search_highlights(
             colors_final.append(canonical)
 
     highlights = load_api_highlights(allow_cached=True)
+    allowed_pdf_hashes = scope_filters["pdf_hashes"]
+    allowed_zotero_item_keys = scope_filters["zotero_item_keys"]
+    allowed_source_labels = {label.casefold() for label in scope_filters["source_labels"]}
+
+    def matches_scope(highlight: Dict[str, Any]) -> bool:
+        if not resolved_scope_keys:
+            return True
+
+        pdf_hash = str(highlight.get("pdf_hash") or "").strip()
+        zotero_item_key = str(highlight.get("zotero_item_key") or "").strip()
+        source_value = str(highlight.get("source") or highlight.get("article") or "").strip().casefold()
+
+        if pdf_hash and pdf_hash in allowed_pdf_hashes:
+            return True
+        if zotero_item_key and zotero_item_key in allowed_zotero_item_keys:
+            return True
+        if source_value and source_value in allowed_source_labels:
+            return True
+        return False
 
     def matches_source(highlight: Dict[str, Any]) -> bool:
         if not sources_final:
@@ -421,7 +479,11 @@ async def search_highlights(
         color_key = normalize_color_key(color_value)
         return any(color_key == normalize_color_key(color) for color in colors_final)
 
-    filtered = [highlight for highlight in highlights if matches_source(highlight) and matches_color(highlight)]
+    filtered = [
+        highlight
+        for highlight in highlights
+        if matches_scope(highlight) and matches_source(highlight) and matches_color(highlight)
+    ]
     scored = fuzzy_search_highlights(query, filtered, threshold=fuzzy_threshold) if query else [dict(highlight, relevance_score=1.0) for highlight in filtered]
 
     results: List[Dict[str, Any]] = []
@@ -457,6 +519,7 @@ async def search_highlights(
             "query": query,
             "sources": sources_final,
             "colors": colors_final,
+            "scope_keys": resolved_scope_keys,
             "fuzzy_threshold": fuzzy_threshold,
             "group_by": group_by,
             "limit": limit,

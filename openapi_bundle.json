@@ -1,0 +1,5094 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Highlights API - PDF Processing & Semantic Search",
+    "description": "\n## \ud83c\udfaf API para procesamiento de PDFs con highlights y b\u00fasqueda sem\u00e1ntica\n\nEsta API permite:\n* \ud83d\udcc4 **Procesar PDFs** y extraer highlights de colores\n* \ud83c\udfa8 **Gestionar highlights** con colores personalizados\n* \ud83d\udd0d **B\u00fasqueda sem\u00e1ntica** usando embeddings BGE-M3\n* \ud83d\udcc1 **Organizar en clusters** y espacios tem\u00e1ticos\n* \ud83e\udde0 **Clustering autom\u00e1tico** con agrupaci\u00f3n sem\u00e1ntica\n\n### Colores soportados\n* `interesante` (amarillo #FFD400)\n* `t\u00e9rmino clave` (verde #5FB236)\n* `buscar` (rojo #FF6666)\n* `ejemplo` (azul #0000FF)\n* `naranja` (#FFA500)\n* `p\u00farpura` (#800080)\n* Y m\u00e1s...\n\n### Flujo t\u00edpico\n1. POST /api/process-pdfs - Subir y procesar PDFs\n2. GET /api/highlights - Obtener todos los highlights\n3. POST /api/clusters - Crear agrupaciones sem\u00e1nticas\n4. GET /api/highlights/search - Buscar por similitud\n",
+    "license": {
+      "name": "AGPL-3.0-or-later"
+    },
+    "version": "2.0.0"
+  },
+  "paths": {
+    "/api/clusters": {
+      "get": {
+        "summary": "List Clusters",
+        "operationId": "list_clusters_api_clusters_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Cluster",
+        "operationId": "create_cluster_api_clusters_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusters/{cluster_id}": {
+      "get": {
+        "summary": "Get Cluster",
+        "operationId": "get_cluster_api_clusters__cluster_id__get",
+        "parameters": [
+          {
+            "name": "cluster_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cluster Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Update Cluster",
+        "operationId": "update_cluster_api_clusters__cluster_id__put",
+        "parameters": [
+          {
+            "name": "cluster_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cluster Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Cluster",
+        "operationId": "delete_cluster_api_clusters__cluster_id__delete",
+        "parameters": [
+          {
+            "name": "cluster_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cluster Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusters/{cluster_id}/highlights": {
+      "post": {
+        "summary": "Assign Cluster Highlights",
+        "operationId": "assign_cluster_highlights_api_clusters__cluster_id__highlights_post",
+        "parameters": [
+          {
+            "name": "cluster_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cluster Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/spaces": {
+      "get": {
+        "summary": "List Spaces",
+        "operationId": "list_spaces_api_spaces_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Space",
+        "operationId": "create_space_api_spaces_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/spaces/{space_id}/highlights": {
+      "post": {
+        "summary": "Assign Highlights",
+        "operationId": "assign_highlights_api_spaces__space_id__highlights_post",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Space Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List Space Highlights",
+        "operationId": "list_space_highlights_api_spaces__space_id__highlights_get",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Space Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/highlights/{highlight_id}/color-label": {
+      "patch": {
+        "tags": [
+          "Highlights"
+        ],
+        "summary": "Actualizar color_label de un highlight",
+        "description": "Permite al usuario definir un label personalizado para el highlight",
+        "operationId": "update_highlight_color_label_api_highlights__highlight_id__color_label_patch",
+        "parameters": [
+          {
+            "name": "highlight_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Highlight Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_update_highlight_color_label_api_highlights__highlight_id__color_label_patch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/highlights/{highlight_id}/color": {
+      "put": {
+        "summary": "Update Highlight Color",
+        "operationId": "update_highlight_color_api_highlights__highlight_id__color_put",
+        "parameters": [
+          {
+            "name": "highlight_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Highlight Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateHighlightColorRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/highlights/{highlight_id}": {
+      "delete": {
+        "summary": "Delete Highlight",
+        "operationId": "delete_highlight_api_highlights__highlight_id__delete",
+        "parameters": [
+          {
+            "name": "highlight_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Highlight Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/highlights": {
+      "post": {
+        "summary": "Create Highlight",
+        "operationId": "create_highlight_api_highlights_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHighlightRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HighlightResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Highlights"
+        ],
+        "summary": "Listar todos los highlights",
+        "description": "Obtiene la lista completa de highlights extra\u00eddos de los PDFs procesados.\n\n    ### Filtros disponibles:\n    - **pdf_hash**: Filtra por documento espec\u00edfico\n    - **allow_cached**: Permite usar datos en cach\u00e9\n\n    ### Respuesta:\n    Lista de highlights con:\n    - Texto resaltado y contexto\n    - Color y color_hex\n    - Informaci\u00f3n de posici\u00f3n (p\u00e1gina, l\u00ednea)\n    - Metadatos del PDF\n\n    ### Casos de uso:\n    1. Overview de todos los highlights: `GET /api/highlights`\n    2. Highlights de un PDF: `GET /api/highlights?pdf_hash=abc123`\n    3. Con datos en cach\u00e9: `GET /api/highlights?allow_cached=true`",
+        "operationId": "list_highlights_api_highlights_get",
+        "parameters": [
+          {
+            "name": "pdf_hash",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pdf Hash"
+            }
+          },
+          {
+            "name": "allow_cached",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Allow Cached"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de highlights",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": [
+                  {
+                    "id": "550e8400-e29b-41d4-a716-446655440000",
+                    "highlighted_text": "Design justice",
+                    "embedded_text": "justice: Design justice is a field of theory",
+                    "color": "interesante",
+                    "color_hex": "#FFD400",
+                    "source": "Design_Justice.pdf",
+                    "page": 5,
+                    "line_start": 120
+                  }
+                ]
+              }
+            }
+          },
+          "404": {
+            "description": "No hay datos disponibles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/search/scopes": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Retrieve available search scopes",
+        "operationId": "list_search_scopes_api_search_scopes_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Filtro de texto para label del scope",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Filtro de texto para label del scope"
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "CSV de tipos permitidos: folder,file",
+              "title": "Types"
+            },
+            "description": "Tipos de scope permitidos, separados por coma (por ejemplo: \"folder,file\"). Define qu\u00e9 tipos de colecciones se deben incluir en la respuesta."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "M\u00e1ximo de scopes devueltos",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "N\u00famero m\u00e1ximo de resultados a devolver (entre 1 y 100, valor predeterminado: 10). Controla cu\u00e1ntos resultados se incluyen en la respuesta."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchScopeListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Retrieve available search scopes (collections/folders) that can be used for semantic search.\n\n        **Query Parameters:**\n        - `q` (string, optional): Filter scopes by name/label\n        - `types` (string, optional): Comma-separated list of types to include ('folder', 'file')\n        - `limit` (integer, optional): Maximum number of scopes to return (1-200, default: 50)\n\n        **Response Fields:**\n        - `scopes` (array): List of available scopes\n          - `key` (string): Unique identifier for the scope\n          - `label` (string): Human-readable name of the scope\n          - `type` (string): Type of scope ('folder' or 'file')\n          - `highlight_count` (integer, optional): Number of highlights in this scope\n          - `item_count` (integer, optional): Number of items in this scope\n          - `pdf_hash` (string, optional): Associated PDF hash (for file-type scopes)\n        - `total` (integer): Total number of scopes returned"
+      }
+    },
+    "/api/highlights/search": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "B\u00fasqueda fuzzy y filtrado de highlights",
+        "description": "B\u00fasqueda avanzada de highlights con fuzzy matching y filtros m\u00faltiples.",
+        "operationId": "search_highlights_api_highlights_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "sources",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sources"
+            }
+          },
+          {
+            "name": "colors",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Colors"
+            }
+          },
+          {
+            "name": "scope_keys",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope Keys"
+            }
+          },
+          {
+            "name": "fuzzy_threshold",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 80,
+              "title": "Fuzzy Threshold"
+            }
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "upload_date",
+              "title": "Group By"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/group-highlights": {
+      "post": {
+        "summary": "Group Highlights",
+        "operationId": "group_highlights_api_group_highlights_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/search": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "B\u00fasqueda unificada en contenido completo (blocks + highlights)",
+        "description": "B\u00fasqueda sem\u00e1ntica en TODO el contenido de los PDFs:\n    - Highlights subrayados por el usuario\n    - Blocks de texto extra\u00eddos del contenido completo\n\n    Los resultados se devuelven separados en dos secciones para permitir\n    una UI diferenciada.",
+        "operationId": "unified_search_api_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Texto de b\u00fasqueda",
+              "title": "Q"
+            },
+            "description": "Texto de b\u00fasqueda"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "M\u00e1ximo de resultados por tipo",
+              "default": 10,
+              "title": "Limit"
+            },
+            "description": "N\u00famero m\u00e1ximo de resultados a devolver (entre 1 y 100, valor predeterminado: 10). Controla cu\u00e1ntos resultados se incluyen en la respuesta."
+          },
+          {
+            "name": "threshold",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "description": "Umbral de similitud m\u00ednimo",
+              "default": 0.5,
+              "title": "Threshold"
+            },
+            "description": "Umbral de similitud m\u00ednimo"
+          },
+          {
+            "name": "pdf_hashes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lista CSV de pdf_hash para limitar el scope",
+              "title": "Pdf Hashes"
+            },
+            "description": "Lista CSV de pdf_hash para limitar el scope"
+          },
+          {
+            "name": "scope_keys",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lista CSV de scope_keys para limitar el scope",
+              "title": "Scope Keys"
+            },
+            "description": "Colecciones/carpetas espec\u00edficas donde buscar. Estos son identificadores \u00fanicos para colecciones de documentos que limitan la b\u00fasqueda a grupos espec\u00edficos de documentos. Puedes obtener scope keys v\u00e1lidos del endpoint /api/search/scopes (para colecciones de PDF procesados) o /api/zotero/tree (para colecciones de Zotero)."
+          },
+          {
+            "name": "content_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Si es true, solo devuelve blocks de contenido",
+              "default": false,
+              "title": "Content Only"
+            },
+            "description": "Si es true, solo devuelve blocks de contenido"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnifiedSearchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/semantic-search/ingest": {
+      "post": {
+        "tags": [
+          "Semantic Search"
+        ],
+        "summary": "Ingestar o reindexar el corpus sem\u00e1ntico del MVP",
+        "operationId": "ingest_semantic_search_api_semantic_search_ingest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SemanticSearchIngestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticSearchIngestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/semantic-search/index/status": {
+      "get": {
+        "tags": [
+          "Semantic Search"
+        ],
+        "summary": "Consultar el estado del \u00edndice sem\u00e1ntico",
+        "operationId": "semantic_search_index_status_api_semantic_search_index_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticIndexStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/semantic-search/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "Semantic Search"
+        ],
+        "summary": "Consultar el estado de un job de ingesta sem\u00e1ntica",
+        "operationId": "semantic_search_job_status_api_semantic_search_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticSearchJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/semantic-search/search": {
+      "post": {
+        "tags": [
+          "Semantic Search"
+        ],
+        "summary": "Advanced semantic search endpoint",
+        "operationId": "semantic_search_api_semantic_search_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SemanticSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticSearchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Advanced semantic search endpoint that finds semantically similar content across documents.\n        \n        **Request Body Parameters:**\n        - `query` (string, required): The search query in natural language. This is the main search term or phrase you want to find semantically similar content for.\n        - `top_k` (integer, optional): Maximum number of results to return (1-50, default: 10). Controls how many results are returned in the response.\n        - `scope_keys` (array[string], optional): Specific collections/folders to search within. These are unique identifiers for document collections that limit your search to specific groups of documents. You can obtain valid scope keys from the /api/search/scopes endpoint (for processed PDF collections) or /api/zotero/tree endpoint (for Zotero collections). If not provided, searches across ALL available documents.\n        - `source_ids` (array[string], optional): Specific documents to limit search to. Alternative way to scope the search to specific documents.\n        - `include_full_chunk` (boolean, optional): Include full text chunk in results (default: false). When true, returns the complete text chunk along with excerpts.\n        - `excerpt_mode` (string, optional): Excerpt extraction mode (default: \"query_aware\"). Determines how excerpts are extracted from the content.\n        - `excerpt_max_chars` (integer, optional): Max length of each excerpt (120-1200, default: 500). Controls the length of each excerpt returned.\n        - `excerpt_count` (integer, optional): Number of excerpts per result (1-3, default: 2). How many excerpts to include for each result.\n        - `debug_signals` (boolean, optional): Include internal scoring signals for debugging (default: false). When true, provides additional debugging information in the response.\n\n        **Response Fields:**\n        - `results` (array): Top-k semantic search results\n          - `result_id` (string): Unique identifier for the result\n          - `score` (number): Final similarity score\n          - `excerpts` (array): Excerpts from the content\n            - `excerpt_text` (string): The excerpt text\n            - `excerpt_score` (number): Score for this excerpt\n            - `start_char` (number): Starting character position\n            - `end_char` (number): Ending character position\n            - `parent_chunk_id` (string): ID of the parent chunk\n          - `chunk_text` (string, optional): Full chunk text if include_full_chunk was true\n          - `source_title` (string): Title of the source document\n          - `location` (object): Location information\n            - `page` (number, optional): Page number if available\n            - `section` (string, optional): Section title if available\n          - `metadata` (object): Additional metadata\n          - `debug` (object, optional): Debug information if requested\n          - `confidence_warning` (string, optional): Confidence warning if applicable\n        - `total` (integer): Total number of results returned\n        - `index_version` (string): Active index version used\n        - `corpus_version` (string): Corpus version used\n        - `query_time_ms` (integer): Total search latency in milliseconds\n        \n        Requires at least one scope_key if no source_ids are provided."
+      }
+    },
+    "/api/semantic-search/evaluate": {
+      "post": {
+        "tags": [
+          "Semantic Search"
+        ],
+        "summary": "Ejecutar el eval set sem\u00e1ntico del backend",
+        "operationId": "semantic_search_evaluate_api_semantic_search_evaluate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SemanticEvaluationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticEvaluationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analyze-colors": {
+      "post": {
+        "summary": "Analyze Colors",
+        "operationId": "analyze_colors_api_analyze_colors_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_analyze_colors_api_analyze_colors_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/process-pdfs": {
+      "post": {
+        "tags": [
+          "PDF Processing"
+        ],
+        "summary": "Procesar PDFs y extraer highlights",
+        "operationId": "process_pdfs_api_process_pdfs_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_process_pdfs_api_process_pdfs_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessPDFsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Archivo inv\u00e1lido o l\u00edmite excedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Archivo demasiado grande (>25MB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/keyterms/{term_id}": {
+      "put": {
+        "summary": "Save Keyterm",
+        "operationId": "save_keyterm_api_keyterms__term_id__put",
+        "parameters": [
+          {
+            "name": "term_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Term Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/download-excel": {
+      "get": {
+        "summary": "Download Excel",
+        "operationId": "download_excel_api_download_excel_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/source/list": {
+      "get": {
+        "tags": [
+          "Sources"
+        ],
+        "summary": "Retrieve list of processed sources",
+        "description": "Retrieve the list of all processed sources (PDFs) in the system.\n\n        This endpoint returns information about all PDFs that have been processed and their associated metadata.\n\n        **Response Fields:**\n        - `sources` (array): List of processed sources\n          - `pdf_hash` (string, optional): MD5 hash of the PDF file\n          - `source` (string): Name/filename of the source PDF\n          - `highlight_count` (integer): Number of highlights extracted from this source\n          - `title` (string, optional): Bibliographic title if available\n          - `year` (integer, optional): Publication year if available\n          - `metadata_status` (string, optional): Status of metadata extraction ('complete', 'pending', etc.)\n\n        This endpoint is useful for understanding what documents are available for search and for getting pdf_hash values to use in other endpoints.",
+        "operationId": "list_sources_api_source_list_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/document/{pdf_hash}/full-structure": {
+      "get": {
+        "summary": "Get Document Structure",
+        "operationId": "get_document_structure_api_document__pdf_hash__full_structure_get",
+        "parameters": [
+          {
+            "name": "pdf_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pdf Hash"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/source/{source_hash}/metadata": {
+      "get": {
+        "tags": [
+          "Sources"
+        ],
+        "summary": "Obtener metadata can\u00f3nica de un source",
+        "operationId": "get_source_metadata_api_source__source_hash__metadata_get",
+        "parameters": [
+          {
+            "name": "source_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Hash"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceMetadataResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/source/{source_hash}/outline": {
+      "get": {
+        "tags": [
+          "Sources"
+        ],
+        "summary": "Obtener el esquema de un source",
+        "operationId": "get_source_outline_api_source__source_hash__outline_get",
+        "parameters": [
+          {
+            "name": "source_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Hash"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOutlineResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/source/{source_hash}": {
+      "get": {
+        "tags": [
+          "PDF Content"
+        ],
+        "summary": "Obtener contenido completo del source",
+        "description": "Obtiene el contenido completo del source (PDF) por hash.\n\n    ### Flujo:\n    1. Verifica cach\u00e9 en `/generated/{hash}_content.json`\n    2. Si existe cach\u00e9 \u2192 retorna desde cach\u00e9\n    3. Si no existe \u2192 busca PDF en `temp_pdfs/` por hash\n    4. Extrae contenido (texto plano por p\u00e1gina)\n    5. Guarda en cach\u00e9\n    6. Retorna contenido\n\n    ### Par\u00e1metros:\n    - **source_hash**: MD5 hash del PDF (se asigna al procesar PDFs)\n\n    ### Response:\n    Retorna texto plano del PDF organizado por p\u00e1ginas.",
+        "operationId": "get_source_content_api_source__source_hash__get",
+        "parameters": [
+          {
+            "name": "source_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Hash"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contenido del PDF extra\u00eddo exitosamente",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": {
+                  "source_hash": "a7f3e2b9c4d1f8e3",
+                  "content": {
+                    "pages": [
+                      {
+                        "page_number": 1,
+                        "blocks": [
+                          {
+                            "type": "title",
+                            "text": "Introduction",
+                            "level": 1
+                          },
+                          {
+                            "type": "paragraph",
+                            "text": "This document presents the main findings of our research."
+                          },
+                          {
+                            "type": "subtitle",
+                            "text": "Background",
+                            "level": 2
+                          },
+                          {
+                            "type": "list_item",
+                            "text": "\u2022 First key point about methodology"
+                          }
+                        ]
+                      },
+                      {
+                        "page_number": 2,
+                        "blocks": [
+                          {
+                            "type": "title",
+                            "text": "Chapter 1: Methodology",
+                            "level": 1
+                          },
+                          {
+                            "type": "paragraph",
+                            "text": "The field of artificial intelligence has grown rapidly."
+                          }
+                        ]
+                      }
+                    ],
+                    "total_pages": 2
+                  },
+                  "cached": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PDF no encontrado",
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": {
+                    "error": {
+                      "code": "PDF_NOT_FOUND",
+                      "message": "PDF no encontrado para hash: a7f3e2b9c4d1f8e3"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error extrayendo contenido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/arxiv/related-articles": {
+      "post": {
+        "summary": "Get Arxiv Related Articles",
+        "description": "Busca art\u00edculos relacionados en arXiv bas\u00e1ndose en textos de highlights.\n\nUsa Phi-4 para generar una query optimizada a partir de los textos,\nluego consulta la API de arXiv y retorna m\u00e1x 5 papers.\n\nSoporta caching de 24 horas para reducir llamadas a arXiv.",
+        "operationId": "get_arxiv_related_articles_api_arxiv_related_articles_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArxivRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArxivResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zotero/status": {
+      "get": {
+        "tags": [
+          "Zotero"
+        ],
+        "summary": "Get Zotero Status",
+        "operationId": "get_zotero_status_api_zotero_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoteroStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zotero/sync": {
+      "post": {
+        "tags": [
+          "Zotero"
+        ],
+        "summary": "Sync Zotero Library",
+        "operationId": "sync_zotero_library_api_zotero_sync_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoteroSyncResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zotero/tree": {
+      "get": {
+        "tags": [
+          "Zotero"
+        ],
+        "summary": "Retrieve Zotero collection tree",
+        "operationId": "get_zotero_tree_api_zotero_tree_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoteroTreeResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "Retrieve the hierarchical tree structure of Zotero collections and items.\n\n        This endpoint returns a tree structure where you can identify collection keys to use as scopes for semantic search.\n\n        **Response Fields:**\n        - `status` (string): Current status of Zotero integration ('connected', 'disconnected', etc.)\n        - `last_synced_at` (string, optional): Timestamp of last successful sync\n        - `nodes` (array): Hierarchical tree nodes\n          - `key` (string): Unique identifier for the node (this is what you use as scope_key)\n          - `name` (string): Name of the collection or title of the item\n          - `type` (string): Type of node ('collection' or 'item')\n          - `highlight_count` (integer): Number of highlights associated with this node\n          - `item_count` (integer, collection only): Number of items in the collection\n          - `processed_item_count` (integer, collection only): Number of items with processed attachments\n          - `children` (array, collection only): Sub-items within the collection\n          - `pdf_hash` (string, item only): Hash of the attached PDF if available\n          - `attachment_key` (string, item only): Key of the PDF attachment\n          - `has_pdf_attachment` (boolean, item only): Whether the item has a PDF attachment\n          - `processing_status` (string, item only): Status of PDF processing\n\n        Use the 'key' from nodes where 'type': 'collection' as scope_keys in semantic search."
+      }
+    },
+    "/api/zotero/collections/{collection_key}/highlights": {
+      "post": {
+        "tags": [
+          "Zotero"
+        ],
+        "summary": "Load Zotero Collection Highlights",
+        "operationId": "load_zotero_collection_highlights_api_zotero_collections__collection_key__highlights_post",
+        "parameters": [
+          {
+            "name": "collection_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Collection Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoteroCollectionHighlightsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zotero/collections/{collection_key}/outline": {
+      "get": {
+        "tags": [
+          "Zotero"
+        ],
+        "summary": "Get Zotero Collection Outline",
+        "operationId": "get_zotero_collection_outline_api_zotero_collections__collection_key__outline_get",
+        "parameters": [
+          {
+            "name": "collection_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Collection Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOutlineResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zotero/items/{item_key}/materialize": {
+      "post": {
+        "tags": [
+          "Zotero"
+        ],
+        "summary": "Materialize Zotero Item",
+        "operationId": "materialize_zotero_item_api_zotero_items__item_key__materialize_post",
+        "parameters": [
+          {
+            "name": "item_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoteroMaterializeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zotero/items/{item_key}/metadata": {
+      "get": {
+        "tags": [
+          "Zotero"
+        ],
+        "summary": "Get Zotero Item Metadata",
+        "operationId": "get_zotero_item_metadata_api_zotero_items__item_key__metadata_get",
+        "parameters": [
+          {
+            "name": "item_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoteroItemMetadataResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ArxivPaper": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "T\u00edtulo del paper"
+          },
+          "abstract": {
+            "type": "string",
+            "title": "Abstract",
+            "description": "Abstract/resumen del paper"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authors",
+            "description": "Lista de autores"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keywords",
+            "description": "Palabras clave (categor\u00edas arXiv)"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "URL del paper en arXiv"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "abstract",
+          "authors",
+          "url"
+        ],
+        "title": "ArxivPaper",
+        "description": "Modelo de un paper de arXiv",
+        "example": {
+          "abstract": "The dominant sequence transduction models are based on complex recurrent or convolutional neural networks...",
+          "authors": [
+            "Ashish Vaswani",
+            "Noam Shazeer",
+            "Niki Parmar"
+          ],
+          "keywords": [
+            "cs.CL",
+            "cs.LG"
+          ],
+          "title": "Attention Is All You Need",
+          "url": "https://arxiv.org/abs/1706.03762"
+        }
+      },
+      "ArxivRequest": {
+        "properties": {
+          "texts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texts",
+            "description": "Lista de textos de highlights para buscar"
+          },
+          "cluster_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster Id",
+            "description": "ID del cluster para buscar sus highlights"
+          }
+        },
+        "type": "object",
+        "title": "ArxivRequest",
+        "description": "Request para buscar art\u00edculos relacionados en arXiv",
+        "example": {
+          "texts": [
+            "The impact of transformer models on natural language processing.",
+            "Attention mechanisms in neural networks."
+          ]
+        }
+      },
+      "ArxivResponse": {
+        "properties": {
+          "papers": {
+            "items": {
+              "$ref": "#/components/schemas/ArxivPaper"
+            },
+            "type": "array",
+            "title": "Papers",
+            "description": "Lista de papers encontrados (m\u00e1x 5)"
+          },
+          "query_used": {
+            "type": "string",
+            "title": "Query Used",
+            "description": "Query generada por el modelo IA"
+          },
+          "cached": {
+            "type": "boolean",
+            "title": "Cached",
+            "description": "Si el resultado viene de cache",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "papers",
+          "query_used"
+        ],
+        "title": "ArxivResponse",
+        "description": "Respuesta con lista de papers relacionados de arXiv",
+        "example": {
+          "cached": false,
+          "papers": [
+            {
+              "abstract": "The dominant sequence transduction models...",
+              "authors": [
+                "Ashish Vaswani",
+                "Noam Shazeer"
+              ],
+              "keywords": [
+                "cs.CL",
+                "cs.LG"
+              ],
+              "title": "Attention Is All You Need",
+              "url": "https://arxiv.org/abs/1706.03762"
+            }
+          ],
+          "query_used": "transformer attention neural network NLP"
+        }
+      },
+      "Body_analyze_colors_api_analyze_colors_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "Body_analyze_colors_api_analyze_colors_post"
+      },
+      "Body_process_pdfs_api_process_pdfs_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "Body_process_pdfs_api_process_pdfs_post"
+      },
+      "Body_update_highlight_color_label_api_highlights__highlight_id__color_label_patch": {
+        "properties": {
+          "color_label": {
+            "type": "string",
+            "title": "Color Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "color_label"
+        ],
+        "title": "Body_update_highlight_color_label_api_highlights__highlight_id__color_label_patch"
+      },
+      "CreateHighlightRequest": {
+        "properties": {
+          "highlighted_text": {
+            "type": "string",
+            "title": "Highlighted Text",
+            "description": "Texto a resaltar"
+          },
+          "embedded_text": {
+            "type": "string",
+            "title": "Embedded Text",
+            "description": "Contexto completo del texto"
+          },
+          "line": {
+            "type": "integer",
+            "title": "Line",
+            "description": "N\u00famero de l\u00ednea en el PDF"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "Nombre del PDF fuente"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "Nombre del color",
+            "example": "interesante"
+          },
+          "pdf_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Hash",
+            "description": "Hash MD5 del PDF"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page",
+            "description": "N\u00famero de p\u00e1gina (0-indexed)"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id",
+            "description": "ID de espacio (opcional)"
+          },
+          "space_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Ids",
+            "description": "IDs de espacios (opcional)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "highlighted_text",
+          "embedded_text",
+          "line",
+          "source"
+        ],
+        "title": "CreateHighlightRequest",
+        "description": "Request para crear un nuevo highlight manualmente",
+        "example": {
+          "color": "buscar",
+          "embedded_text": "systems can perpetuate algorithmic bias if not carefully designed",
+          "highlighted_text": "algorithmic bias",
+          "line": 45,
+          "page": 5,
+          "pdf_hash": "3d64cbfe8a7b2c1d9e4f5a6b7c8d9e0f",
+          "source": "Design_Justice.pdf",
+          "space_ids": [
+            "space-123",
+            "space-456"
+          ]
+        }
+      },
+      "DocumentOutlineNode": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Etiqueta visible de la secci\u00f3n"
+          },
+          "level": {
+            "type": "integer",
+            "title": "Level",
+            "description": "Nivel jer\u00e1rquico del nodo"
+          },
+          "page_number": {
+            "type": "integer",
+            "title": "Page Number",
+            "description": "P\u00e1gina de origen"
+          },
+          "document_pdf_hash": {
+            "type": "string",
+            "title": "Document Pdf Hash",
+            "description": "Hash del PDF de origen"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Label",
+            "description": "Label o t\u00edtulo del documento de origen"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Confidence",
+            "description": "Confianza de la detecci\u00f3n"
+          },
+          "approximate": {
+            "type": "boolean",
+            "title": "Approximate",
+            "description": "Si la secci\u00f3n es aproximada",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "level",
+          "page_number",
+          "document_pdf_hash",
+          "confidence"
+        ],
+        "title": "DocumentOutlineNode",
+        "description": "Nodo normalizado del esquema de un documento"
+      },
+      "DocumentOutlineResponse": {
+        "properties": {
+          "scope_type": {
+            "type": "string",
+            "enum": [
+              "document",
+              "folder"
+            ],
+            "title": "Scope Type",
+            "description": "Tipo de scope"
+          },
+          "scope_key": {
+            "type": "string",
+            "title": "Scope Key",
+            "description": "Clave del scope"
+          },
+          "scope_label": {
+            "type": "string",
+            "title": "Scope Label",
+            "description": "Label visible del scope"
+          },
+          "approximate": {
+            "type": "boolean",
+            "title": "Approximate",
+            "description": "Si el esquema global es aproximado",
+            "default": false
+          },
+          "source_document_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Document Count",
+            "description": "N\u00famero de documentos fuente en el scope"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentOutlineNode"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Leyenda de secciones detectadas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope_type",
+          "scope_key",
+          "scope_label"
+        ],
+        "title": "DocumentOutlineResponse",
+        "description": "Respuesta de esquema para un documento o carpeta"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Error",
+            "description": "Detalles del error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "description": "Modelo est\u00e1ndar de respuesta de error",
+        "example": {
+          "error": {
+            "code": "NO_DATA",
+            "details": "Procesa PDFs primero",
+            "message": "No hay datos disponibles"
+          }
+        }
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HighlightResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "UUID \u00fanico del highlight"
+          },
+          "highlighted_text": {
+            "type": "string",
+            "title": "Highlighted Text",
+            "description": "Texto resaltado extra\u00eddo del PDF"
+          },
+          "embedded_text": {
+            "type": "string",
+            "title": "Embedded Text",
+            "description": "Contexto ampliado alrededor del highlight"
+          },
+          "color": {
+            "type": "string",
+            "title": "Color",
+            "description": "Nombre del color del highlight",
+            "example": "interesante"
+          },
+          "color_hex": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color Hex",
+            "description": "Color en formato hexadecimal",
+            "example": "#FFD400"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "Nombre del PDF fuente"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page",
+            "description": "N\u00famero de p\u00e1gina (0-indexed)"
+          },
+          "line_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Start",
+            "description": "L\u00ednea inicial del highlight"
+          },
+          "line_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line End",
+            "description": "L\u00ednea final del highlight"
+          },
+          "position_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Confidence",
+            "description": "Confianza en la posici\u00f3n (0.0-1.0) o etiqueta ('linea_unica', 'multilinea', etc.)"
+          },
+          "is_paragraph_start": {
+            "type": "boolean",
+            "title": "Is Paragraph Start",
+            "description": "Si el highlight inicia un p\u00e1rrafo",
+            "default": false
+          },
+          "paragraph": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paragraph",
+            "description": "\u00cdndice de p\u00e1rrafo asignado"
+          },
+          "upload_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Date",
+            "description": "Fecha de carga del PDF"
+          },
+          "pdf_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Hash",
+            "description": "Hash MD5 del PDF"
+          },
+          "cluster_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster Id",
+            "description": "ID del cluster al que pertenece"
+          },
+          "cluster_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster Name",
+            "description": "Nombre del cluster"
+          },
+          "cluster_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster Color",
+            "description": "Color representativo del cluster"
+          },
+          "zotero_item_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zotero Item Key",
+            "description": "Zotero item key (si el highlight viene de Zotero)"
+          },
+          "zotero_attachment_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zotero Attachment Key",
+            "description": "Zotero attachment key (si el highlight viene de Zotero)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "highlighted_text",
+          "embedded_text",
+          "color",
+          "source"
+        ],
+        "title": "HighlightResponse",
+        "description": "Modelo de respuesta para un highlight individual",
+        "example": {
+          "color": "interesante",
+          "color_hex": "#FFD400",
+          "embedded_text": "justice: Design justice is a field of theory and practice that is concerned with how the design",
+          "highlighted_text": "Design justice is a field of theory and practice",
+          "id": "550e8400-e29b-41d4-a716-446655440000",
+          "is_paragraph_start": true,
+          "line_end": 121,
+          "line_start": 120,
+          "page": 5,
+          "pdf_hash": "3d64cbfe8a7b2c1d9e4f5a6b7c8d9e0f",
+          "position_confidence": 0.95,
+          "source": "Design_Justice.pdf",
+          "upload_date": "2026-01-19T12:00:00Z"
+        }
+      },
+      "ProcessPDFsResponse": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "Mensaje de \u00e9xito"
+          },
+          "pdfs_processed": {
+            "type": "integer",
+            "title": "Pdfs Processed",
+            "description": "N\u00famero de PDFs procesados"
+          },
+          "highlights_extracted": {
+            "type": "integer",
+            "title": "Highlights Extracted",
+            "description": "Total de highlights extra\u00eddos"
+          },
+          "unique_colors": {
+            "type": "integer",
+            "title": "Unique Colors",
+            "description": "Colores \u00fanicos detectados"
+          },
+          "colors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Colors",
+            "description": "Lista de colores detectados"
+          },
+          "excel_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excel Path",
+            "description": "Ruta del Excel generado"
+          },
+          "json_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Json Path",
+            "description": "Ruta del JSON generado"
+          },
+          "pdf_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Hash",
+            "description": "Hash MD5 del primer PDF procesado"
+          },
+          "pdf_hashes": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Pdf Hashes",
+            "description": "Lista de archivos procesados con su hash MD5"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message",
+          "pdfs_processed",
+          "highlights_extracted",
+          "unique_colors",
+          "colors"
+        ],
+        "title": "ProcessPDFsResponse",
+        "description": "Respuesta despu\u00e9s de procesar PDFs",
+        "example": {
+          "colors": [
+            "interesante",
+            "t\u00e9rmino clave",
+            "buscar",
+            "ejemplo"
+          ],
+          "excel_path": "/generated/highlights.xlsx",
+          "highlights_extracted": 142,
+          "json_path": "/generated/highlights.json",
+          "message": "PDFs procesados exitosamente",
+          "pdf_hash": "3d64cbfe8a7b2c1d9e4f5a6b7c8d9e0f",
+          "pdf_hashes": [
+            {
+              "filename": "Design_Justice.pdf",
+              "hash": "3d64cbfe8a7b2c1d9e4f5a6b7c8d9e0f"
+            }
+          ],
+          "pdfs_processed": 3,
+          "unique_colors": 4
+        }
+      },
+      "SearchScopeListResponse": {
+        "properties": {
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/SearchScopeOptionResponse"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Cantidad de scopes devueltos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "SearchScopeListResponse",
+        "description": "Listado de scopes disponibles para autocompletar con @"
+      },
+      "SearchScopeOptionResponse": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "Clave estable del scope, p.ej. folder:XYZ o file:<pdf_hash>"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "folder",
+              "file"
+            ],
+            "title": "Type",
+            "description": "Tipo de scope"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Texto visible para el usuario"
+          },
+          "item_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Count",
+            "description": "Cantidad de items en la carpeta, si aplica"
+          },
+          "highlight_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highlight Count",
+            "description": "Cantidad de highlights del archivo, si aplica"
+          },
+          "pdf_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Hash",
+            "description": "pdf_hash del archivo si el scope es file"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "type",
+          "label"
+        ],
+        "title": "SearchScopeOptionResponse",
+        "description": "Scope seleccionable para b\u00fasquedas con @"
+      },
+      "SemanticEvaluationRequest": {
+        "properties": {
+          "eval_set_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eval Set Id",
+            "description": "Eval set a ejecutar; si se omite se usa el default"
+          },
+          "top_k": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "description": "Top-k a evaluar",
+            "default": 10
+          },
+          "include_baseline": {
+            "type": "boolean",
+            "title": "Include Baseline",
+            "description": "Si es true, compara contra baseline BM25",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "SemanticEvaluationRequest"
+      },
+      "SemanticEvaluationResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id",
+            "description": "Identificador del run de evaluaci\u00f3n"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "incomplete",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "Estado del run"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics",
+            "description": "M\u00e9tricas calculadas"
+          },
+          "comparisons": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Comparisons",
+            "description": "Comparativas y agregados"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status"
+        ],
+        "title": "SemanticEvaluationResponse"
+      },
+      "SemanticFolderIndexStatus": {
+        "properties": {
+          "scope_key": {
+            "type": "string",
+            "title": "Scope Key",
+            "description": "Scope key de carpeta"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Nombre visible de la carpeta"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "queued",
+              "running",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "Estado del \u00edndice de la carpeta"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready",
+            "description": "Indica si la carpeta ya puede responder b\u00fasquedas sem\u00e1nticas"
+          },
+          "chunk_count": {
+            "type": "integer",
+            "title": "Chunk Count",
+            "description": "Cantidad de chunks persistidos para la carpeta"
+          },
+          "window_count": {
+            "type": "integer",
+            "title": "Window Count",
+            "description": "Cantidad de ventanas precomputadas para la carpeta"
+          },
+          "source_count": {
+            "type": "integer",
+            "title": "Source Count",
+            "description": "Cantidad de PDFs materializados de la carpeta"
+          },
+          "index_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Version",
+            "description": "Versi\u00f3n activa del \u00edndice de la carpeta"
+          },
+          "corpus_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corpus Version",
+            "description": "Versi\u00f3n activa del corpus de la carpeta"
+          },
+          "last_build_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Build At",
+            "description": "Fecha del \u00faltimo build exitoso"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "\u00daltimo error estructurado si fall\u00f3 la ingesta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope_key",
+          "label",
+          "status",
+          "ready",
+          "chunk_count",
+          "window_count",
+          "source_count"
+        ],
+        "title": "SemanticFolderIndexStatus"
+      },
+      "SemanticIndexStatusResponse": {
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "title": "Ready",
+            "description": "Indica si el \u00edndice sem\u00e1ntico est\u00e1 listo"
+          },
+          "active_index_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Index Version",
+            "description": "Versi\u00f3n activa del \u00edndice"
+          },
+          "corpus_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corpus Version",
+            "description": "Versi\u00f3n activa del corpus"
+          },
+          "chunking_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunking Version",
+            "description": "Versi\u00f3n activa de chunking"
+          },
+          "windowing_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Windowing Version",
+            "description": "Versi\u00f3n activa del windowing precomputado"
+          },
+          "embedding_model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model Version",
+            "description": "Versi\u00f3n activa del modelo"
+          },
+          "chunk_count": {
+            "type": "integer",
+            "title": "Chunk Count",
+            "description": "Cantidad total de chunks indexados"
+          },
+          "window_count": {
+            "type": "integer",
+            "title": "Window Count",
+            "description": "Cantidad total de ventanas precomputadas"
+          },
+          "source_count": {
+            "type": "integer",
+            "title": "Source Count",
+            "description": "Cantidad total de fuentes indexadas"
+          },
+          "pending_sources": {
+            "type": "integer",
+            "title": "Pending Sources",
+            "description": "Cantidad de fuentes pendientes de reindexar"
+          },
+          "last_build_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Build At",
+            "description": "Fecha del \u00faltimo build exitoso"
+          },
+          "compute_device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compute Device",
+            "description": "Device preferido para c\u00e1lculo de embeddings"
+          },
+          "ingest_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SemanticSearchJobStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Job activo o \u00faltimo job conocido"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/SemanticFolderIndexStatus"
+            },
+            "type": "array",
+            "title": "Folders",
+            "description": "Estado por carpeta del \u00edndice sem\u00e1ntico"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ready",
+          "chunk_count",
+          "window_count",
+          "source_count",
+          "pending_sources"
+        ],
+        "title": "SemanticIndexStatusResponse"
+      },
+      "SemanticSearchExcerpt": {
+        "properties": {
+          "excerpt_text": {
+            "type": "string",
+            "title": "Excerpt Text",
+            "description": "Excerpt corto y query-aware derivado del chunk"
+          },
+          "excerpt_score": {
+            "type": "number",
+            "title": "Excerpt Score",
+            "description": "Score sem\u00e1ntico local del excerpt dentro del chunk"
+          },
+          "start_char": {
+            "type": "integer",
+            "title": "Start Char",
+            "description": "Offset inicial del excerpt dentro del chunk padre"
+          },
+          "end_char": {
+            "type": "integer",
+            "title": "End Char",
+            "description": "Offset final del excerpt dentro del chunk padre"
+          },
+          "parent_chunk_id": {
+            "type": "string",
+            "title": "Parent Chunk Id",
+            "description": "ID del chunk padre del excerpt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "excerpt_text",
+          "excerpt_score",
+          "start_char",
+          "end_char",
+          "parent_chunk_id"
+        ],
+        "title": "SemanticSearchExcerpt"
+      },
+      "SemanticSearchIngestRequest": {
+        "properties": {
+          "source_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ids",
+            "description": "Lista opcional de source_id/pdf_hash para reingesta parcial"
+          },
+          "scope_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Keys",
+            "description": "Colecciones/carpetas espec\u00edficas donde buscar. Estos son identificadores \u00fanicos para colecciones de documentos que limitan la b\u00fasqueda a grupos espec\u00edficos de documentos. Puedes obtener scope keys v\u00e1lidos del endpoint /api/search/scopes (para colecciones de PDF procesados) o /api/zotero/tree (para colecciones de Zotero)."
+          },
+          "force_rebuild": {
+            "type": "boolean",
+            "title": "Force Rebuild",
+            "description": "Si es true, rehace corpus e \u00edndice ignorando el estado incremental",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "SemanticSearchIngestRequest"
+      },
+      "SemanticSearchIngestResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id",
+            "description": "Identificador del trabajo de ingesta"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "Estado inicial del trabajo"
+          },
+          "job_type": {
+            "type": "string",
+            "enum": [
+              "prefetch",
+              "on_demand"
+            ],
+            "title": "Job Type",
+            "description": "Tipo de job sem\u00e1ntico"
+          },
+          "requested_source_count": {
+            "type": "integer",
+            "title": "Requested Source Count",
+            "description": "Cantidad total de fuentes objetivo del job"
+          },
+          "scope_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scope Keys",
+            "description": "Colecciones/carpetas espec\u00edficas donde buscar. Estos son identificadores \u00fanicos para colecciones de documentos que limitan la b\u00fasqueda a grupos espec\u00edficos de documentos. Puedes obtener scope keys v\u00e1lidos del endpoint /api/search/scopes (para colecciones de PDF procesados) o /api/zotero/tree (para colecciones de Zotero)."
+          },
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Ids",
+            "description": "source_ids solicitados expl\u00edcitamente"
+          },
+          "force_rebuild": {
+            "type": "boolean",
+            "title": "Force Rebuild",
+            "description": "Indica si se rehace el corpus del alcance solicitado"
+          },
+          "active_index_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Index Version",
+            "description": "Versi\u00f3n del \u00edndice activo mientras corre el job"
+          },
+          "accepted_at": {
+            "type": "string",
+            "title": "Accepted At",
+            "description": "Fecha de aceptaci\u00f3n del trabajo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status",
+          "job_type",
+          "requested_source_count",
+          "force_rebuild",
+          "accepted_at"
+        ],
+        "title": "SemanticSearchIngestResponse"
+      },
+      "SemanticSearchJobStatus": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id",
+            "description": "Identificador del job de ingesta"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "Estado del job"
+          },
+          "job_type": {
+            "type": "string",
+            "enum": [
+              "prefetch",
+              "on_demand"
+            ],
+            "title": "Job Type",
+            "description": "Tipo de job sem\u00e1ntico"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase",
+            "description": "Fase interna del job"
+          },
+          "force_rebuild": {
+            "type": "boolean",
+            "title": "Force Rebuild",
+            "description": "Indica si el job rehace el corpus completo solicitado"
+          },
+          "requested_source_count": {
+            "type": "integer",
+            "title": "Requested Source Count",
+            "description": "Cantidad de fuentes objetivo del job"
+          },
+          "processed_sources": {
+            "type": "integer",
+            "title": "Processed Sources",
+            "description": "Fuentes procesadas en la fase actual"
+          },
+          "total_sources": {
+            "type": "integer",
+            "title": "Total Sources",
+            "description": "Cantidad total de fuentes del job"
+          },
+          "completed_batches": {
+            "type": "integer",
+            "title": "Completed Batches",
+            "description": "Batches de embeddings completados"
+          },
+          "total_batches": {
+            "type": "integer",
+            "title": "Total Batches",
+            "description": "Cantidad total de batches de embeddings"
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress",
+            "description": "Progreso estimado entre 0 y 1"
+          },
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Ids",
+            "description": "source_ids solicitados expl\u00edcitamente"
+          },
+          "scope_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scope Keys",
+            "description": "Colecciones/carpetas espec\u00edficas donde buscar. Estos son identificadores \u00fanicos para colecciones de documentos que limitan la b\u00fasqueda a grupos espec\u00edficos de documentos. Puedes obtener scope keys v\u00e1lidos del endpoint /api/search/scopes (para colecciones de PDF procesados) o /api/zotero/tree (para colecciones de Zotero)."
+          },
+          "completed_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Completed Scopes",
+            "description": "Scopes ya completados por el job"
+          },
+          "pending_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Pending Scopes",
+            "description": "Scopes todav\u00eda pendientes en el job"
+          },
+          "current_scope_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Scope Key",
+            "description": "Scope que se est\u00e1 procesando en este instante"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device",
+            "description": "Device de c\u00f3mputo preferido para embeddings"
+          },
+          "accepted_at": {
+            "type": "string",
+            "title": "Accepted At",
+            "description": "Fecha de aceptaci\u00f3n del job"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "Fecha de inicio real"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At",
+            "description": "Fecha de finalizaci\u00f3n"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Error estructurado si el job falla"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result",
+            "description": "Resumen final cuando el job termina"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status",
+          "job_type",
+          "force_rebuild",
+          "requested_source_count",
+          "processed_sources",
+          "total_sources",
+          "completed_batches",
+          "total_batches",
+          "progress",
+          "accepted_at"
+        ],
+        "title": "SemanticSearchJobStatus"
+      },
+      "SemanticSearchLocation": {
+        "properties": {
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page",
+            "description": "P\u00e1gina asociada al chunk si existe"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section",
+            "description": "Secci\u00f3n sem\u00e1ntica del chunk si existe"
+          },
+          "position": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Position",
+            "description": "Posici\u00f3n textual estable del chunk dentro de la fuente"
+          }
+        },
+        "type": "object",
+        "title": "SemanticSearchLocation"
+      },
+      "SemanticSearchRequest": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Query",
+            "description": "Texto de b\u00fasqueda en lenguaje natural. Esta es la consulta principal que deseas buscar en documentos."
+          },
+          "top_k": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "description": "N\u00famero m\u00e1ximo de resultados a devolver (entre 1 y 50, valor predeterminado: 10). Controla cu\u00e1ntos resultados se incluyen en la respuesta.",
+            "default": 10
+          },
+          "scope_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Keys",
+            "description": "Colecciones/carpetas espec\u00edficas donde buscar. Estos son identificadores \u00fanicos para colecciones de documentos que limitan la b\u00fasqueda a grupos espec\u00edficos de documentos. Puedes obtener scope keys v\u00e1lidos del endpoint /api/search/scopes (para colecciones de PDF procesados) o /api/zotero/tree (para colecciones de Zotero)."
+          },
+          "source_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ids",
+            "description": "IDs espec\u00edficos de documentos para limitar la b\u00fasqueda. Alternativa para restringir la b\u00fasqueda a documentos espec\u00edficos."
+          },
+          "include_full_chunk": {
+            "type": "boolean",
+            "title": "Include Full Chunk",
+            "description": "Indica si incluir el fragmento de texto completo en los resultados (predeterminado: false). Cuando es verdadero, devuelve el texto completo del fragmento junto con los extractos.",
+            "default": false
+          },
+          "excerpt_mode": {
+            "type": "string",
+            "const": "query_aware",
+            "title": "Excerpt Mode",
+            "description": "Modo de extracci\u00f3n de fragmentos (predeterminado: \"query_aware\"). Determina c\u00f3mo se extraen los fragmentos de contenido.",
+            "default": "query_aware"
+          },
+          "excerpt_max_chars": {
+            "type": "integer",
+            "maximum": 1200.0,
+            "minimum": 120.0,
+            "title": "Excerpt Max Chars",
+            "description": "Longitud m\u00e1xima de cada fragmento (entre 120 y 1200 caracteres, predeterminado: 500). Controla la longitud de cada fragmento devuelto.",
+            "default": 500
+          },
+          "excerpt_count": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Excerpt Count",
+            "description": "N\u00famero de fragmentos por resultado (entre 1 y 3, predeterminado: 2). Cu\u00e1ntos fragmentos incluir para cada resultado.",
+            "default": 2
+          },
+          "debug_signals": {
+            "type": "boolean",
+            "title": "Debug Signals",
+            "description": "Incluir se\u00f1ales de puntuaci\u00f3n internas para depuraci\u00f3n (predeterminado: false). Cuando es verdadero, proporciona informaci\u00f3n adicional de depuraci\u00f3n en la respuesta.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "title": "SemanticSearchRequest"
+      },
+      "SemanticSearchResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SemanticSearchResult"
+            },
+            "type": "array",
+            "title": "Results",
+            "description": "Resultados top-k"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Total de resultados devueltos"
+          },
+          "index_version": {
+            "type": "string",
+            "title": "Index Version",
+            "description": "Versi\u00f3n activa del \u00edndice"
+          },
+          "corpus_version": {
+            "type": "string",
+            "title": "Corpus Version",
+            "description": "Versi\u00f3n activa del corpus"
+          },
+          "query_time_ms": {
+            "type": "integer",
+            "title": "Query Time Ms",
+            "description": "Latencia total de b\u00fasqueda"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "index_version",
+          "corpus_version",
+          "query_time_ms"
+        ],
+        "title": "SemanticSearchResponse"
+      },
+      "SemanticSearchResult": {
+        "properties": {
+          "result_id": {
+            "type": "string",
+            "title": "Result Id",
+            "description": "ID estable del resultado"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "Score h\u00edbrido final del mejor excerpt del resultado"
+          },
+          "excerpts": {
+            "items": {
+              "$ref": "#/components/schemas/SemanticSearchExcerpt"
+            },
+            "type": "array",
+            "title": "Excerpts",
+            "description": "Excerpts query-aware derivados del chunk"
+          },
+          "chunk_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunk Text",
+            "description": "Texto completo del chunk recuperado si se solicita"
+          },
+          "source_title": {
+            "type": "string",
+            "title": "Source Title",
+            "description": "T\u00edtulo o label de la fuente"
+          },
+          "location": {
+            "$ref": "#/components/schemas/SemanticSearchLocation",
+            "description": "Localizaci\u00f3n trazable del chunk"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata",
+            "description": "Metadatos del chunk"
+          },
+          "debug": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Debug",
+            "description": "Se\u00f1ales internas de scoring si se solicitan en debug"
+          },
+          "confidence_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Warning",
+            "description": "Advertencia opcional cuando la b\u00fasqueda tenga baja confianza"
+          }
+        },
+        "type": "object",
+        "required": [
+          "result_id",
+          "score",
+          "source_title",
+          "location"
+        ],
+        "title": "SemanticSearchResult"
+      },
+      "SourceListItem": {
+        "properties": {
+          "pdf_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Hash",
+            "description": "Hash MD5 del PDF"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "Nombre del PDF fuente"
+          },
+          "highlight_count": {
+            "type": "integer",
+            "title": "Highlight Count",
+            "description": "N\u00famero de highlights en el PDF"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "T\u00edtulo bibliogr\u00e1fico can\u00f3nico si existe"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year",
+            "description": "A\u00f1o bibliogr\u00e1fico si existe"
+          },
+          "metadata_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Status",
+            "description": "Estado de extracci\u00f3n de metadata si existe"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "highlight_count"
+        ],
+        "title": "SourceListItem",
+        "description": "Modelo de respuesta para un source (PDF)",
+        "example": {
+          "highlight_count": 42,
+          "metadata_status": "complete",
+          "pdf_hash": "3d64cbfe8a7b2c1d9e4f5a6b7c8d9e0f",
+          "source": "Design_Justice.pdf",
+          "title": "Design Justice: Community-Led Practices to Build the Worlds We Need",
+          "year": 2020
+        }
+      },
+      "SourceListResponse": {
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceListItem"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sources"
+        ],
+        "title": "SourceListResponse",
+        "description": "Respuesta con la lista de sources procesados"
+      },
+      "SourceMetadataCreator": {
+        "properties": {
+          "family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family",
+            "description": "Apellido/family name"
+          },
+          "given": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Given",
+            "description": "Nombre/given name"
+          },
+          "literal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Literal",
+            "description": "Nombre literal no estructurado"
+          }
+        },
+        "type": "object",
+        "title": "SourceMetadataCreator",
+        "description": "Autor/creator normalizado para metadata bibliogr\u00e1fica"
+      },
+      "SourceMetadataJob": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id",
+            "description": "ID estable del job"
+          },
+          "pdf_hash": {
+            "type": "string",
+            "title": "Pdf Hash",
+            "description": "Hash MD5 del PDF"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Label del source"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Estado del job"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "Inicio del job"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At",
+            "description": "Fin del job"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Error si fall\u00f3"
+          },
+          "resolver_attempts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Resolver Attempts",
+            "description": "Intentos de resoluci\u00f3n"
+          },
+          "selected_strategy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Strategy",
+            "description": "Estrategia final elegida"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "pdf_hash",
+          "status"
+        ],
+        "title": "SourceMetadataJob",
+        "description": "Estado del job de extracci\u00f3n de metadata para un source"
+      },
+      "SourceMetadataRecord": {
+        "properties": {
+          "metadata_id": {
+            "type": "string",
+            "title": "Metadata Id",
+            "description": "ID estable del registro de metadata"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id",
+            "description": "ID interno del source"
+          },
+          "pdf_hash": {
+            "type": "string",
+            "title": "Pdf Hash",
+            "description": "Hash MD5 del PDF"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Label o filename del source"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "T\u00edtulo bibliogr\u00e1fico can\u00f3nico"
+          },
+          "creators": {
+            "items": {
+              "$ref": "#/components/schemas/SourceMetadataCreator"
+            },
+            "type": "array",
+            "title": "Creators",
+            "description": "Autores normalizados"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year",
+            "description": "A\u00f1o de publicaci\u00f3n"
+          },
+          "publication_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publication Title",
+            "description": "Revista, proceedings o contenedor"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher",
+            "description": "Publisher/editorial"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume",
+            "description": "Volumen"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue",
+            "description": "N\u00famero"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages",
+            "description": "P\u00e1ginas"
+          },
+          "doi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doi",
+            "description": "DOI"
+          },
+          "isbn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isbn",
+            "description": "ISBN"
+          },
+          "pmid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pmid",
+            "description": "PMID"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "URL can\u00f3nica"
+          },
+          "item_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Type",
+            "description": "Tipo bibliogr\u00e1fico"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "Idioma"
+          },
+          "abstract": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstract",
+            "description": "Resumen si existe"
+          },
+          "csl_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csl Json",
+            "description": "Representaci\u00f3n CSL JSON"
+          },
+          "extraction_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extraction Source",
+            "description": "Fuente o estrategia ganadora para la metadata"
+          },
+          "zotero_item_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zotero Item Key",
+            "description": "Zotero item key si aplica"
+          },
+          "zotero_attachment_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zotero Attachment Key",
+            "description": "Zotero attachment key si aplica"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At",
+            "description": "Fecha de creaci\u00f3n del registro"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At",
+            "description": "\u00daltima actualizaci\u00f3n del registro"
+          }
+        },
+        "type": "object",
+        "required": [
+          "metadata_id",
+          "source_id",
+          "pdf_hash",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SourceMetadataRecord",
+        "description": "Metadata bibliogr\u00e1fica can\u00f3nica de un source"
+      },
+      "SourceMetadataResponse": {
+        "properties": {
+          "source_hash": {
+            "type": "string",
+            "title": "Source Hash",
+            "description": "Hash del source solicitado"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Label o filename del source"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Estado actual de metadata"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceMetadataRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Metadata can\u00f3nica del source"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceMetadataJob"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estado del job de extracci\u00f3n"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_hash",
+          "status"
+        ],
+        "title": "SourceMetadataResponse",
+        "description": "Respuesta can\u00f3nica de metadata para un source"
+      },
+      "UnifiedSearchResponse": {
+        "properties": {
+          "results": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/UnifiedSearchResult"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Results",
+            "description": "Resultados separados por tipo: {highlights: [], blocks: []}"
+          },
+          "highlights_count": {
+            "type": "integer",
+            "title": "Highlights Count",
+            "description": "Cantidad de highlights encontrados"
+          },
+          "blocks_count": {
+            "type": "integer",
+            "title": "Blocks Count",
+            "description": "Cantidad de blocks encontrados"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Total de resultados"
+          },
+          "query_time_ms": {
+            "type": "integer",
+            "title": "Query Time Ms",
+            "description": "Tiempo de b\u00fasqueda en milisegundos"
+          },
+          "filters_applied": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Filters Applied",
+            "description": "Filtros aplicados"
+          }
+        },
+        "type": "object",
+        "required": [
+          "results",
+          "highlights_count",
+          "blocks_count",
+          "total",
+          "query_time_ms"
+        ],
+        "title": "UnifiedSearchResponse",
+        "description": "Respuesta unificada de b\u00fasqueda con resultados separados",
+        "example": {
+          "blocks_count": 1,
+          "highlights_count": 1,
+          "query_time_ms": 145,
+          "results": {
+            "blocks": [
+              {
+                "id": "block-001",
+                "is_highlighted": false,
+                "page": 8,
+                "similarity_score": 0.85,
+                "source": "Design_Justice.pdf",
+                "source_type": "block",
+                "text": "The concept of accountability refers to..."
+              }
+            ],
+            "highlights": [
+              {
+                "color": "interesante",
+                "id": "550e8400-e29b-41d4-a716-446655440000",
+                "is_highlighted": true,
+                "page": 12,
+                "similarity_score": 0.92,
+                "source": "Design_Justice.pdf",
+                "source_type": "highlight",
+                "text": "accountability in design practices"
+              }
+            ]
+          },
+          "total": 2
+        }
+      },
+      "UnifiedSearchResult": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "ID \u00fanico"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "Texto del resultado"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "highlight",
+              "block"
+            ],
+            "title": "Source Type",
+            "description": "Tipo de fuente"
+          },
+          "is_highlighted": {
+            "type": "boolean",
+            "title": "Is Highlighted",
+            "description": "True si es highlight, False si es block"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "description": "N\u00famero de p\u00e1gina"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "Nombre del PDF fuente"
+          },
+          "similarity_score": {
+            "type": "number",
+            "title": "Similarity Score",
+            "description": "Score de similitud sem\u00e1ntica"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "Color del highlight (solo highlights)"
+          },
+          "color_hex": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color Hex",
+            "description": "Color hex (solo highlights)"
+          },
+          "pdf_hash": {
+            "type": "string",
+            "title": "Pdf Hash",
+            "description": "Hash MD5 del PDF"
+          },
+          "block_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Type",
+            "description": "Tipo de block sem\u00e1ntico"
+          },
+          "embedding_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Score",
+            "description": "Score de retrieval por embeddings"
+          },
+          "reranker_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reranker Score",
+            "description": "Score final del reranker en escala 0-1"
+          },
+          "reranker_score_raw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reranker Score Raw",
+            "description": "Score raw del cross-encoder reranker"
+          },
+          "retrieval_query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieval Query",
+            "description": "Query usada en retrieval inicial"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "source_type",
+          "is_highlighted",
+          "page",
+          "source",
+          "similarity_score",
+          "pdf_hash"
+        ],
+        "title": "UnifiedSearchResult",
+        "description": "Resultado individual de b\u00fasqueda (highlight o block)",
+        "example": {
+          "color": "interesante",
+          "color_hex": "#FFD400",
+          "embedding_score": 0.71,
+          "id": "550e8400-e29b-41d4-a716-446655440000",
+          "is_highlighted": true,
+          "page": 12,
+          "pdf_hash": "3d64cbfe8a7b2c1d9e4f5a6b7c8d9e0f",
+          "reranker_score": 0.92,
+          "reranker_score_raw": 2.41,
+          "retrieval_query": "corporate accountability",
+          "similarity_score": 0.92,
+          "source": "Design_Justice.pdf",
+          "source_type": "highlight",
+          "text": "accountability in design practices"
+        }
+      },
+      "UpdateHighlightColorRequest": {
+        "properties": {
+          "color": {
+            "type": "string",
+            "title": "Color",
+            "description": "Nuevo nombre del color",
+            "example": "t\u00e9rmino clave"
+          }
+        },
+        "type": "object",
+        "required": [
+          "color"
+        ],
+        "title": "UpdateHighlightColorRequest",
+        "description": "Request para actualizar el color de un highlight",
+        "example": {
+          "color": "t\u00e9rmino clave"
+        }
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "ZoteroCollectionHighlightsResponse": {
+        "properties": {
+          "collection_key": {
+            "type": "string",
+            "title": "Collection Key",
+            "description": "Key de la colecci\u00f3n solicitada"
+          },
+          "item_count": {
+            "type": "integer",
+            "title": "Item Count",
+            "description": "N\u00famero de items con attachment PDF dentro de la colecci\u00f3n"
+          },
+          "items_loaded": {
+            "type": "integer",
+            "title": "Items Loaded",
+            "description": "N\u00famero de items cuyas annotations quedaron disponibles"
+          },
+          "highlight_count": {
+            "type": "integer",
+            "title": "Highlight Count",
+            "description": "N\u00famero total de highlights devueltos"
+          },
+          "highlights": {
+            "items": {
+              "$ref": "#/components/schemas/HighlightResponse"
+            },
+            "type": "array",
+            "title": "Highlights",
+            "description": "Highlights agregados de la colecci\u00f3n"
+          }
+        },
+        "type": "object",
+        "required": [
+          "collection_key",
+          "item_count",
+          "items_loaded",
+          "highlight_count"
+        ],
+        "title": "ZoteroCollectionHighlightsResponse",
+        "description": "Highlights cargados on-demand para una colecci\u00f3n Zotero",
+        "example": {
+          "collection_key": "COLL1234",
+          "highlight_count": 24,
+          "highlights": [
+            {
+              "color": "interesante",
+              "color_hex": "#FFD400",
+              "embedded_text": "Teams reported that AI adoption reshapes collaboration routines across design reviews.",
+              "highlighted_text": "AI adoption reshapes collaboration routines",
+              "id": "zotero-ATTACH1234-1",
+              "is_paragraph_start": false,
+              "page": 3,
+              "position_confidence": "annotation",
+              "source": "When Teams Embrace AI",
+              "zotero_attachment_key": "ATTACH1234",
+              "zotero_item_key": "ITEM1234"
+            }
+          ],
+          "item_count": 2,
+          "items_loaded": 2
+        }
+      },
+      "ZoteroItemMetadataRecord": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "T\u00edtulo del item"
+          },
+          "creators": {
+            "items": {
+              "$ref": "#/components/schemas/SourceMetadataCreator"
+            },
+            "type": "array",
+            "title": "Creators",
+            "description": "Autores normalizados"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year",
+            "description": "A\u00f1o bibliogr\u00e1fico si existe"
+          },
+          "publication_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publication Title",
+            "description": "Revista, proceedings o libro"
+          },
+          "doi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doi",
+            "description": "DOI del item si existe"
+          },
+          "isbn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isbn",
+            "description": "ISBN del item si existe"
+          },
+          "pmid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pmid",
+            "description": "PMID del item si existe"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "URL fuente del item si existe"
+          }
+        },
+        "type": "object",
+        "title": "ZoteroItemMetadataRecord",
+        "description": "Metadata bibliogr\u00e1fica liviana de un item Zotero",
+        "example": {
+          "creators": [
+            {
+              "family": "Han",
+              "given": "Xiao"
+            }
+          ],
+          "doi": "10.1145/0000000.0000000",
+          "publication_title": "CHI Conference Proceedings",
+          "title": "When Teams Embrace AI",
+          "url": "https://doi.org/10.1145/0000000.0000000",
+          "year": 2024
+        }
+      },
+      "ZoteroItemMetadataResponse": {
+        "properties": {
+          "item_key": {
+            "type": "string",
+            "title": "Item Key",
+            "description": "Key del item Zotero"
+          },
+          "attachment_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attachment Key",
+            "description": "Key del attachment PDF si existe"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ZoteroItemMetadataRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Metadata bibliogr\u00e1fica liviana"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_key"
+        ],
+        "title": "ZoteroItemMetadataResponse",
+        "description": "Metadata bibliogr\u00e1fica de un item Zotero sin materializar el PDF",
+        "example": {
+          "attachment_key": "ATTACH1234",
+          "item_key": "ITEM1234",
+          "metadata": {
+            "creators": [
+              {
+                "family": "Han",
+                "given": "Xiao"
+              }
+            ],
+            "doi": "10.1145/0000000.0000000",
+            "publication_title": "CHI Conference Proceedings",
+            "title": "When Teams Embrace AI",
+            "url": "https://doi.org/10.1145/0000000.0000000",
+            "year": 2024
+          }
+        }
+      },
+      "ZoteroMaterializeResponse": {
+        "properties": {
+          "item_key": {
+            "type": "string",
+            "title": "Item Key",
+            "description": "Key del item Zotero"
+          },
+          "attachment_key": {
+            "type": "string",
+            "title": "Attachment Key",
+            "description": "Key del attachment PDF"
+          },
+          "pdf_hash": {
+            "type": "string",
+            "title": "Pdf Hash",
+            "description": "Hash MD5 del PDF una vez materializado"
+          },
+          "highlight_count": {
+            "type": "integer",
+            "title": "Highlight Count",
+            "description": "Cantidad de highlights normalizados para ese attachment",
+            "default": 0
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "T\u00edtulo usado como label local del source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_key",
+          "attachment_key",
+          "pdf_hash"
+        ],
+        "title": "ZoteroMaterializeResponse",
+        "description": "Resultado de materializar localmente un attachment Zotero",
+        "example": {
+          "attachment_key": "ATTACH1234",
+          "highlight_count": 24,
+          "item_key": "ITEM1234",
+          "pdf_hash": "3d64cbfe8a7b2c1d9e4f5a6b7c8d9e0f",
+          "source": "When Teams Embrace AI"
+        }
+      },
+      "ZoteroStatusResponse": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "const": "zotero",
+            "title": "Provider",
+            "description": "Proveedor de la integraci\u00f3n",
+            "default": "zotero"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "disconnected",
+              "syncing",
+              "processing",
+              "connected",
+              "degraded",
+              "error"
+            ],
+            "title": "Status",
+            "description": "Estado: disconnected, syncing, processing, connected, degraded o error"
+          },
+          "library_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Id",
+            "description": "ID de la librer\u00eda Zotero conectada"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username",
+            "description": "Username de Zotero asociado a la API key"
+          },
+          "permission_scope": {
+            "type": "string",
+            "const": "read",
+            "title": "Permission Scope",
+            "description": "Permisos efectivos usados por la integraci\u00f3n",
+            "default": "read"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At",
+            "description": "\u00daltima sincronizaci\u00f3n exitosa"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error",
+            "description": "\u00daltimo error conocido"
+          },
+          "pdfs_queued": {
+            "type": "integer",
+            "title": "Pdfs Queued",
+            "description": "Cantidad de items con carga on-demand en curso",
+            "default": 0
+          },
+          "pdfs_processed": {
+            "type": "integer",
+            "title": "Pdfs Processed",
+            "description": "Cantidad de PDFs ya materializados localmente",
+            "default": 0
+          },
+          "pdfs_failed": {
+            "type": "integer",
+            "title": "Pdfs Failed",
+            "description": "Cantidad de items con fallo en annotations o materializaci\u00f3n",
+            "default": 0
+          },
+          "highlights_extracted": {
+            "type": "integer",
+            "title": "Highlights Extracted",
+            "description": "Cantidad total de highlights cacheados desde Zotero",
+            "default": 0
+          },
+          "processing_in_progress": {
+            "type": "boolean",
+            "title": "Processing In Progress",
+            "description": "Si hay cargas on-demand activas",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ZoteroStatusResponse",
+        "description": "Estado de la conexi\u00f3n Zotero actual",
+        "example": {
+          "highlights_extracted": 320,
+          "last_synced_at": "2026-04-24T12:00:00Z",
+          "library_id": "123456",
+          "pdfs_failed": 1,
+          "pdfs_processed": 12,
+          "pdfs_queued": 0,
+          "permission_scope": "read",
+          "processing_in_progress": false,
+          "provider": "zotero",
+          "status": "connected",
+          "username": "research-user"
+        }
+      },
+      "ZoteroSyncResponse": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "const": "zotero",
+            "title": "Provider",
+            "description": "Proveedor de la integraci\u00f3n",
+            "default": "zotero"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "disconnected",
+              "syncing",
+              "processing",
+              "connected",
+              "degraded",
+              "error"
+            ],
+            "title": "Status",
+            "description": "Estado resultante tras la sincronizaci\u00f3n"
+          },
+          "library_id": {
+            "type": "string",
+            "title": "Library Id",
+            "description": "ID de la librer\u00eda Zotero"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At",
+            "description": "Timestamp de la sincronizaci\u00f3n exitosa"
+          },
+          "collections_synced": {
+            "type": "integer",
+            "title": "Collections Synced",
+            "description": "Cantidad de colecciones sincronizadas"
+          },
+          "items_synced": {
+            "type": "integer",
+            "title": "Items Synced",
+            "description": "Cantidad de items sincronizados"
+          },
+          "pdfs_queued": {
+            "type": "integer",
+            "title": "Pdfs Queued",
+            "description": "Cantidad de items con carga on-demand en curso",
+            "default": 0
+          },
+          "pdfs_processed": {
+            "type": "integer",
+            "title": "Pdfs Processed",
+            "description": "Cantidad de PDFs ya materializados localmente",
+            "default": 0
+          },
+          "pdfs_failed": {
+            "type": "integer",
+            "title": "Pdfs Failed",
+            "description": "Cantidad de items con fallo",
+            "default": 0
+          },
+          "highlights_extracted": {
+            "type": "integer",
+            "title": "Highlights Extracted",
+            "description": "Cantidad total de highlights cacheados desde Zotero",
+            "default": 0
+          },
+          "processing_in_progress": {
+            "type": "boolean",
+            "title": "Processing In Progress",
+            "description": "Si hay cargas on-demand activas",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "library_id",
+          "collections_synced",
+          "items_synced"
+        ],
+        "title": "ZoteroSyncResponse",
+        "description": "Resultado de sincronizar una librer\u00eda Zotero",
+        "example": {
+          "collections_synced": 12,
+          "highlights_extracted": 320,
+          "items_synced": 184,
+          "last_synced_at": "2026-04-24T12:00:00Z",
+          "library_id": "123456",
+          "pdfs_failed": 1,
+          "pdfs_processed": 12,
+          "pdfs_queued": 0,
+          "processing_in_progress": false,
+          "provider": "zotero",
+          "status": "connected"
+        }
+      },
+      "ZoteroTreeResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Estado actual de la integraci\u00f3n"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At",
+            "description": "\u00daltima sincronizaci\u00f3n exitosa"
+          },
+          "nodes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Nodes",
+            "description": "Nodos jer\u00e1rquicos del \u00e1rbol"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ZoteroTreeResponse",
+        "description": "\u00c1rbol de art\u00edculos y carpetas para el sidebar de Zotero",
+        "example": {
+          "last_synced_at": "2026-04-24T12:00:00Z",
+          "nodes": [
+            {
+              "children": [
+                {
+                  "attachment_key": "ATTACH1234",
+                  "has_pdf_attachment": true,
+                  "highlight_count": 24,
+                  "key": "ITEM1234",
+                  "pdf_hash": "3d64cbfe8a7b2c1d9e4f5a6b7c8d9e0f",
+                  "processing_status": "materialized",
+                  "title": "Attention Is All You Need",
+                  "type": "item"
+                }
+              ],
+              "highlight_count": 24,
+              "item_count": 2,
+              "key": "COLL1234",
+              "name": "AI Papers",
+              "processed_item_count": 1,
+              "processing_item_count": 1,
+              "type": "collection"
+            }
+          ],
+          "status": "connected"
+        }
+      }
+    }
+  }
+}
